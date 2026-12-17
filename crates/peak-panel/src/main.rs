@@ -28,6 +28,9 @@ fn main() {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([peak_ui::PANEL_W, peak_ui::PANEL_H])
+            .with_min_inner_size([peak_ui::PANEL_W, peak_ui::PANEL_H])
+            .with_max_inner_size([peak_ui::PANEL_W, peak_ui::PANEL_H])
+            .with_resizable(false)
             .with_title("ReplicantPeak"),
         ..Default::default()
     };

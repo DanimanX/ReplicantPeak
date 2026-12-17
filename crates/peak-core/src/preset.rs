@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::params::{Patch, P};
+use crate::params::{ModDest, ModSlot, ModSource, Patch, MOD_SLOTS, P};
 
 /// A factory preset: a name and only the values that differ from the init
 /// patch, so adding a parameter later leaves old presets valid.
@@ -521,6 +521,98 @@ pub const FACTORY: &[Preset] = &[
             (P::ReverbMix, 0.24),
         ],
     },
+    Preset {
+        name: "CS-80 BRASS V1.2",
+        values: &[
+            (P::Osc1Level, 0.82),
+            (P::Osc1Shape, 2.0),
+            (P::Osc1SawDensity, 0.55),
+            (P::SawDensityDetune, 0.38),
+            (P::Osc2Level, 0.78),
+            (P::Osc2Shape, 2.0),
+            (P::Osc2SawDensity, 0.45),
+            (P::Osc2Fine, 11.0),
+            (P::Osc3Level, 0.55),
+            (P::Osc3Shape, 3.0),
+            (P::Osc3ShapeAmt, 0.22),
+            (P::Osc3Tune, -12.0),
+            (P::Osc3Fine, -7.0),
+            (P::FilterType, 1.0),
+            (P::Cutoff, 520.0),
+            (P::Reso, 0.28),
+            (P::Drive, 0.26),
+            (P::PostFilterDist, 0.18),
+            (P::FilterEnvAmt, 0.56),
+            (P::Keytrack, 0.65),
+            (P::AmpAttack, 65.0),
+            (P::AmpDecay, 1_200.0),
+            (P::AmpSustain, 0.85),
+            (P::AmpRelease, 850.0),
+            (P::FilterAttack, 175.0),
+            (P::FilterDecay, 1_400.0),
+            (P::FilterSustain, 0.35),
+            (P::FilterRelease, 950.0),
+            (P::Lfo1Rate, 5.1),
+            (P::Lfo1Depth, 0.035),
+            (P::Lfo1Dest, 0.0),
+            (P::Lfo1Fade, 420.0),
+            (P::UnisonVoices, 2.0),
+            (P::UnisonDetune, 0.18),
+            (P::UnisonSpread, 0.55),
+            (P::Drift, 0.42),
+            (P::Diverge, 0.32),
+            (P::Chorus, 0.42),
+            (P::ChorusType, 2.0),
+            (P::DelayMix, 0.30),
+            (P::DelayTime, 380.0),
+            (P::DelayFeedback, 0.46),
+            (P::DelayRatio, 1.0),
+            (P::ReverbMix, 0.50),
+            (P::ReverbSize, 0.88),
+            (P::ReverbType, 2.0),
+            (P::ReverbDamp, 0.38),
+            (P::ReverbMod, 0.52),
+            (P::Volume, 0.0),
+        ],
+    },
+    Preset {
+        name: "OXFORD VSYNC LEAD",
+        values: &[
+            (P::Osc1Level, 0.85),
+            (P::Osc1Shape, 2.0),
+            (P::Osc1Vsync, 0.42),
+            (P::Osc2Level, 0.62),
+            (P::Osc2Shape, 25.0), // GLASSSAW
+            (P::Osc2Tune, 12.0),
+            (P::Osc2Fine, 8.0),
+            (P::Fm12, 0.18),
+            (P::FilterType, 1.0),
+            (P::Cutoff, 1_250.0),
+            (P::Reso, 0.38),
+            (P::Drive, 0.42),
+            (P::PostFilterDist, 0.35),
+            (P::FilterEnvAmt, 0.52),
+            (P::Keytrack, 0.70),
+            (P::AmpAttack, 3.0),
+            (P::AmpDecay, 480.0),
+            (P::AmpSustain, 0.78),
+            (P::AmpRelease, 320.0),
+            (P::FilterAttack, 8.0),
+            (P::FilterDecay, 420.0),
+            (P::FilterSustain, 0.25),
+            (P::VoiceMode, 3.0), // MONO LG
+            (P::Glide, 45.0),
+            (P::Dist, 0.22),
+            (P::Chorus, 0.28),
+            (P::DelayMix, 0.26),
+            (P::DelayTime, 310.0),
+            (P::DelayFeedback, 0.42),
+            (P::DelayRatio, 3.0), // 1/2 ping-pong
+            (P::ReverbMix, 0.28),
+            (P::ReverbSize, 0.72),
+            (P::Volume, -1.0),
+        ],
+    },
 ];
 
 pub const TNT_MOD_KEE_NOISE_SYX: &[u8] = include_bytes!("../../../PeakDist03/TnT ModKeeNoise.syx");
@@ -551,6 +643,9 @@ pub const PEAK_DIST_03_SYX_ALL: &[&[u8]] = &[
 ];
 
 /// Parse a Novation Peak single patch SysEx dump (527 bytes) into a named [`Patch`].
+///
+/// Byte offsets follow the Novation Peak/Summit Single Patch SysEx layout
+/// (starting at payload byte `0x00` = `data[16]` after the 16-byte SysEx header).
 pub fn parse_syx_patch(data: &[u8]) -> Result<(String, Patch), String> {
     if data.len() < 527 {
         return Err(format!(
@@ -571,7 +666,8 @@ pub fn parse_syx_patch(data: &[u8]) -> Result<(String, Patch), String> {
         ));
     }
 
-    let raw_name = &data[16..32];
+    const BASE: usize = 16;
+    let raw_name = &data[BASE..BASE + 16];
     let name_str = String::from_utf8_lossy(raw_name).trim().to_string();
     let name = if name_str.is_empty() {
         "UNTITLED".to_string()
@@ -582,119 +678,249 @@ pub fn parse_syx_patch(data: &[u8]) -> Result<(String, Patch), String> {
     let mut patch = Patch::default();
     patch.name = name.clone();
 
-    let get_u7 = |offset: usize| -> f32 { data.get(offset).copied().unwrap_or(0) as f32 };
-    let norm = |offset: usize| -> f32 { (get_u7(offset) / 127.0).clamp(0.0, 1.0) };
-    let bipolar = |offset: usize| -> f32 { ((get_u7(offset) - 64.0) / 64.0).clamp(-1.0, 1.0) };
-    let log_scale = |offset: usize, min_val: f32, max_val: f32| -> f32 {
-        let t = norm(offset);
-        min_val * (max_val / min_val).powf(t)
+    let u7 = |off: usize| -> u8 { data.get(BASE + off).copied().unwrap_or(0) & 0x7F };
+    // Peak encodes 8-bit parameters across two 7-bit SysEx bytes:
+    // high 7 bits in `off`, LSB in bit 6 (0x40) of `off + 1`.
+    let u8_split = |off: usize| -> f32 {
+        let hi = u7(off) as u16;
+        let lo = ((u7(off + 1) >> 6) & 1) as u16;
+        ((hi << 1) | lo) as f32
     };
+    let norm7 = |off: usize| -> f32 { (u7(off) as f32 / 127.0).clamp(0.0, 1.0) };
+    let norm8 = |off: usize| -> f32 { (u8_split(off) / 255.0).clamp(0.0, 1.0) };
+    let bip7 = |off: usize| -> f32 { ((u7(off) as f32 - 64.0) / 64.0).clamp(-1.0, 1.0) };
+    let bip8 = |off: usize| -> f32 { ((u8_split(off) - 128.0) / 128.0).clamp(-1.0, 1.0) };
+    let log_u7 =
+        |off: usize, min_v: f32, max_v: f32| -> f32 { min_v * (max_v / min_v).powf(norm7(off)) };
+    let log_u8 =
+        |off: usize, min_v: f32, max_v: f32| -> f32 { min_v * (max_v / min_v).powf(norm8(off)) };
+    let env_ms = |off: usize, max_ms: f32| -> f32 { 1.0 + (max_ms - 1.0) * norm7(off).powf(3.8) };
 
-    let env_scale = |offset: usize, max_ms: f32| -> f32 {
-        let t = norm(offset);
-        1.0 + (max_ms - 1.0) * t.powf(3.8)
-    };
-
-    let map_wave = |shape_byte: usize, type_byte: usize| -> f32 {
-        let sh = get_u7(shape_byte) as usize;
-        let tp = get_u7(type_byte) as usize;
-        match sh {
+    // Map Peak's Wave (0..=4) + Wave More (0x04..=0x49) onto our 64-table bank.
+    let map_wave = |wave_off: usize, more_off: usize| -> f32 {
+        match u7(wave_off) {
             0 => 0.0, // Sine
-            1 => 1.0, // Tri
+            1 => 1.0, // Triangle
             2 => 2.0, // Saw
-            3 => 3.0, // Square
-            _ => (4 + tp % 8) as f32,
+            3 => 3.0, // Square / Pulse
+            _ => {
+                let more = u7(more_off) as usize;
+                if more >= 0x40 {
+                    // User wavetable 0x40..=0x49 -> USER A..D (60..=63)
+                    (60 + (more - 0x40) % 4) as f32
+                } else {
+                    // Peak wavetables 0x04..=0x3F (60 tables) -> indices 4..=59
+                    (4 + more.saturating_sub(4) % 56) as f32
+                }
+            }
         }
     };
 
-    // Osc 1
-    patch.set(P::Osc1Shape, map_wave(48, 49));
-    patch.set(P::Osc1ShapeAmt, bipolar(51));
-    let o1_tune = get_u7(53) - 60.0;
-    patch.set(P::Osc1Tune, o1_tune.clamp(-24.0, 24.0));
-    let o1_fine = (get_u7(54) - 64.0) * (100.0 / 64.0);
-    patch.set(P::Osc1Fine, o1_fine.clamp(-100.0, 100.0));
-
-    // Osc 2
-    patch.set(P::Osc2Shape, map_wave(70, 71));
-    patch.set(P::Osc2ShapeAmt, bipolar(73));
-    let o2_tune = get_u7(75) - 64.0;
-    patch.set(P::Osc2Tune, o2_tune.clamp(-24.0, 24.0));
-    let o2_fine = (get_u7(80) - 64.0) * (100.0 / 64.0);
-    patch.set(P::Osc2Fine, o2_fine.clamp(-100.0, 100.0));
-
-    // Osc 3
-    patch.set(P::Osc3Shape, map_wave(91, 92));
-    patch.set(P::Osc3ShapeAmt, bipolar(94));
-    let o3_tune = get_u7(96) - 64.0;
-    patch.set(P::Osc3Tune, o3_tune.clamp(-24.0, 24.0));
-    let o3_fine = (get_u7(101) - 64.0) * (100.0 / 64.0);
-    patch.set(P::Osc3Fine, o3_fine.clamp(-100.0, 100.0));
-
-    // Mixer
-    patch.set(P::Osc1Level, norm(136));
-    patch.set(P::Osc2Level, norm(138));
-    patch.set(P::Osc3Level, norm(143));
-    patch.set(P::RingLevel, norm(139));
-    patch.set(P::NoiseLevel, norm(140));
-
-    // Cross-modulation & Filter FM
-    patch.set(P::Fm12, norm(144));
-    patch.set(P::Fm23, norm(145));
-    let osc3_mod = norm(149).max(norm(153));
-    patch.set(P::Osc3FilterMod, osc3_mod);
-
-    // Voicing: Drift and Diverge
-    if get_u7(127) > 0.0 {
-        patch.set(P::Drift, norm(127));
+    // Voice & common oscillator settings (0x20..0x2D)
+    let voice_mode = match u7(0x20) {
+        0 | 2 => 2.0, // Mono / Mono 2
+        1 => 3.0,     // Mono LG
+        4 => 1.0,     // Poly 2
+        _ => 0.0,     // Poly
+    };
+    patch.set(P::VoiceMode, voice_mode);
+    let unison_voices = match u7(0x21) {
+        0 => 1.0,
+        1 => 2.0,
+        2 => 3.0,
+        3 => 4.0,
+        _ => 8.0,
+    };
+    patch.set(P::UnisonVoices, unison_voices);
+    patch.set(P::UnisonDetune, norm7(0x22));
+    patch.set(P::UnisonSpread, norm7(0x23));
+    if u7(0x27) != 0 {
+        patch.set(P::Glide, norm7(0x25).powf(2.2) * 1000.0);
+    } else {
+        patch.set(P::Glide, 0.0);
     }
-    if get_u7(125) > 0.0 {
-        patch.set(P::Diverge, norm(125));
+    patch.set(P::Diverge, norm7(0x29));
+    patch.set(P::Drift, norm7(0x2A));
+    patch.set(P::NoiseTone, norm7(0x2B));
+
+    // Oscillators 1..3 (base offsets 0x2E, 0x43, 0x58)
+    let osc_offsets: [(usize, P, P, P, P, P, P); 3] = [
+        (
+            0x2E,
+            P::Osc1Shape,
+            P::Osc1ShapeAmt,
+            P::Osc1Tune,
+            P::Osc1Fine,
+            P::Osc1Vsync,
+            P::Osc1SawDensity,
+        ),
+        (
+            0x43,
+            P::Osc2Shape,
+            P::Osc2ShapeAmt,
+            P::Osc2Tune,
+            P::Osc2Fine,
+            P::Osc2Vsync,
+            P::Osc2SawDensity,
+        ),
+        (
+            0x58,
+            P::Osc3Shape,
+            P::Osc3ShapeAmt,
+            P::Osc3Tune,
+            P::Osc3Fine,
+            P::Osc3Vsync,
+            P::Osc3SawDensity,
+        ),
+    ];
+    let mut saw_detune_acc = 0.0f32;
+    for &(off, p_wave, p_shape, p_tune, p_fine, p_vsync, p_dens) in &osc_offsets {
+        let range_oct = (u7(off) as f32 - 64.0) * 12.0;
+        let coarse_st = ((u8_split(off + 1) - 128.0) * (12.0 / 128.0)).clamp(-12.0, 12.0);
+        let fine_ct = (u8_split(off + 3) - 128.0).clamp(-100.0, 100.0);
+        patch.set(p_tune, (range_oct + coarse_st).clamp(-24.0, 24.0));
+        patch.set(p_fine, fine_ct);
+        patch.set(p_wave, map_wave(off + 8, off + 9));
+        patch.set(p_shape, bip7(off + 11));
+        patch.set(p_vsync, norm7(off + 14));
+        patch.set(p_dens, norm7(off + 15));
+        saw_detune_acc = saw_detune_acc.max(norm7(off + 16));
+    }
+    if saw_detune_acc > 0.0 {
+        patch.set(P::SawDensityDetune, saw_detune_acc);
+    }
+    // Osc 1 pitch bend range (0x40: 64 = 0, 76 = +12, default +2)
+    let bend_raw = (u7(0x40) as f32 - 64.0).abs();
+    if bend_raw > 0.0 {
+        patch.set(P::BendRange, bend_raw.clamp(1.0, 24.0));
     }
 
-    // Filter
-    patch.set(P::Drive, norm(160));
-    patch.set(P::Cutoff, log_scale(161, 20.0, 20000.0));
-    patch.set(P::Reso, norm(162));
-    patch.set(P::FilterEnvAmt, bipolar(163));
-    patch.set(P::Keytrack, norm(164));
-    let ftype = get_u7(168).clamp(0.0, 5.0);
+    // Mixer (0x6D..0x76, 2-byte split 8-bit)
+    patch.set(P::Osc1Level, norm8(0x6D));
+    patch.set(P::Osc2Level, norm8(0x6F));
+    patch.set(P::Osc3Level, norm8(0x71));
+    patch.set(P::RingLevel, norm8(0x73));
+    patch.set(P::NoiseLevel, norm8(0x75));
+
+    // Filter (0x7B..0x89)
+    patch.set(P::Drive, norm7(0x7B));
+    patch.set(P::PostFilterDist, norm7(0x7C));
+    let slope_24 = u7(0x7D) != 0;
+    let ftype = match (u7(0x7E), slope_24) {
+        (0, false) => 0.0, // LP 12
+        (0, true) => 1.0,  // LP 24
+        (1, false) => 2.0, // BP 12
+        (1, true) => 4.0,  // BP 24
+        (2, false) => 5.0, // HP 12
+        _ => 3.0,          // HP 24
+    };
     patch.set(P::FilterType, ftype);
+    patch.set(P::Keytrack, norm7(0x7F));
+    patch.set(P::Reso, norm7(0x80));
+    // Peak's 8-bit filter frequency knob opens smoothly across the mid-bass range.
+    patch.set(
+        P::Cutoff,
+        20.0 * (20_000.0 / 20.0f32).powf(norm8(0x81).powf(0.75)),
+    );
+    let lfo1_to_filt = bip8(0x83);
+    if lfo1_to_filt.abs() > 0.01 {
+        patch.set(P::Lfo1Dest, 1.0); // Filter
+        patch.set(P::Lfo1Depth, lfo1_to_filt.abs());
+    }
+    patch.set(P::Osc3FilterMod, norm7(0x85));
+    patch.set(P::FilterEnvAmt, bip7(0x88));
 
-    // Amp Envelope
-    patch.set(P::AmpAttack, env_scale(169, 18000.0));
-    patch.set(P::AmpDecay, env_scale(170, 22000.0));
-    patch.set(P::AmpSustain, norm(171));
-    patch.set(P::AmpRelease, env_scale(172, 24000.0));
+    // Envelopes: Amp (0x90), Mod 1 (0x99), Mod 2 (0xA1)
+    patch.set(P::AmpAttack, env_ms(0x90, 18_000.0));
+    patch.set(P::AmpDecay, env_ms(0x91, 22_000.0));
+    patch.set(P::AmpSustain, norm7(0x92));
+    patch.set(P::AmpRelease, env_ms(0x93, 24_000.0));
+    patch.set(P::AmpVelSens, bip7(0x94));
+    patch.set(P::AmpHold, norm7(0x96).powf(2.5) * 5_000.0);
 
-    // Filter Envelope
-    patch.set(P::FilterAttack, env_scale(177, 18000.0));
-    patch.set(P::FilterDecay, env_scale(178, 22000.0));
-    patch.set(P::FilterSustain, norm(179));
-    patch.set(P::FilterRelease, env_scale(180, 24000.0));
+    patch.set(P::FilterAttack, env_ms(0x99, 18_000.0));
+    patch.set(P::FilterDecay, env_ms(0x9A, 22_000.0));
+    patch.set(P::FilterSustain, norm7(0x9B));
+    patch.set(P::FilterRelease, env_ms(0x9C, 24_000.0));
+    patch.set(P::FilterVelSens, bip7(0x9D));
+    patch.set(P::FilterHold, norm7(0x9F).powf(2.5) * 5_000.0);
 
-    // LFO 1
-    patch.set(P::Lfo1Shape, (get_u7(185) % 5.0).floor());
-    patch.set(P::Lfo1Rate, log_scale(188, 0.02, 200.0));
-    patch.set(P::Lfo1Fade, log_scale(191, 1.0, 5000.0));
-    patch.set(P::Lfo1Depth, norm(192));
+    patch.set(P::ModEnv2Attack, env_ms(0xA1, 18_000.0));
+    patch.set(P::ModEnv2Decay, env_ms(0xA2, 22_000.0));
+    patch.set(P::ModEnv2Sustain, norm7(0xA3));
+    patch.set(P::ModEnv2Release, env_ms(0xA4, 24_000.0));
+    patch.set(P::ModEnv2Hold, norm7(0xA7).powf(2.5) * 5_000.0);
 
-    // LFO 2
-    patch.set(P::Lfo2Shape, (get_u7(199) % 5.0).floor());
-    patch.set(P::Lfo2Rate, log_scale(202, 0.02, 200.0));
-    patch.set(P::Lfo2Fade, log_scale(205, 1.0, 5000.0));
-    patch.set(P::Lfo2Depth, norm(206));
+    // LFO 1 (0xA9) & LFO 2 (0xB7): Peak wave 0=Tri,1=Saw,2=Sq,3=S&H -> our 1..=4
+    let map_lfo_wave = |code: u8| -> f32 { ((code % 4) + 1) as f32 };
+    patch.set(P::Lfo1Rate, log_u8(0xAA, 0.02, 200.0));
+    patch.set(P::Lfo1Shape, map_lfo_wave(u7(0xAD)));
+    patch.set(P::Lfo1Fade, norm7(0xB0).powf(2.0) * 5_000.0);
 
-    // FX
-    patch.set(P::Dist, norm(213));
-    patch.set(P::Chorus, norm(218));
-    patch.set(P::DelayMix, norm(231));
-    patch.set(P::DelayTime, log_scale(233, 1.0, 1400.0));
-    patch.set(P::DelayFeedback, norm(234).clamp(0.0, 0.95));
-    patch.set(P::ReverbMix, norm(243));
-    patch.set(P::ReverbSize, norm(247));
+    patch.set(P::Lfo2Rate, log_u8(0xB8, 0.02, 200.0));
+    patch.set(P::Lfo2Shape, map_lfo_wave(u7(0xBB)));
+    patch.set(P::Lfo2Fade, norm7(0xBE).powf(2.0) * 5_000.0);
 
-    // Voice default
+    // Global LFO 3 (0x15A) & LFO 4 (0x15D)
+    patch.set(P::Lfo3Shape, map_lfo_wave(u7(0x15A)));
+    patch.set(P::Lfo3Rate, log_u7(0x15B, 0.02, 200.0));
+    patch.set(P::Lfo4Shape, map_lfo_wave(u7(0x15D)));
+    patch.set(P::Lfo4Rate, log_u7(0x15E, 0.02, 200.0));
+
+    // FX (0xC5..0xEA)
+    patch.set(P::Dist, norm7(0xC5));
+    patch.set(P::DelayMix, norm7(0xCA));
+    patch.set(P::DelayTime, log_u7(0xCB, 20.0, 1_400.0));
+    let delay_ratio = match u7(0xCC) {
+        0 => 0.0,     // 1/1
+        1 | 2 => 1.0, // 4/3, 3/4
+        4 => 2.0,     // 2/3
+        5 | 6 => 3.0, // 2/1, 1/2
+        _ => 4.0,     // 3/2 etc.
+    };
+    patch.set(P::DelayRatio, delay_ratio);
+    patch.set(P::DelayFeedback, (norm7(0xD0) * 0.92).clamp(0.0, 0.95));
+
+    patch.set(P::ReverbMix, norm7(0xD7));
+    patch.set(P::ReverbType, (u7(0xD8) % 3) as f32);
+    patch.set(
+        P::ReverbSize,
+        (0.5 * norm7(0xD9) + 0.5 * norm7(0xDC)).clamp(0.0, 1.0),
+    );
+    patch.set(P::ReverbDamp, norm7(0xDA));
+    patch.set(P::ReverbMod, norm7(0xDD));
+
+    patch.set(P::Chorus, norm7(0xE3));
+    patch.set(P::ChorusType, (u7(0xE4) % 3) as f32);
+
+    // Animate hold states (0xF7, 0xF8)
+    patch.set(P::Animate1, if u7(0xF7) != 0 { 1.0 } else { 0.0 });
+    patch.set(P::Animate2, if u7(0xF8) != 0 { 1.0 } else { 0.0 });
+
+    // 16-slot Modulation Matrix (0xFA..0x139)
+    for slot_idx in 0..MOD_SLOTS {
+        let off = 0xFA + slot_idx * 4;
+        let depth = bip7(off + 2);
+        if depth.abs() > 1e-4 {
+            if let Some(dest) = ModDest::from_syx(u7(off + 3)) {
+                patch.set_mod_slot(
+                    slot_idx,
+                    ModSlot::new(
+                        ModSource::from_syx(u7(off)),
+                        ModSource::from_syx(u7(off + 1)),
+                        depth,
+                        dest,
+                    ),
+                );
+            }
+        }
+    }
+
+    // Manual FM triangle (0x167: 3>1, 0x16B: 1>2, 0x16F: 2>3)
+    patch.set(P::Fm31, norm7(0x167));
+    patch.set(P::Fm12, norm7(0x16B));
+    patch.set(P::Fm23, norm7(0x16F));
+
     patch.set(P::Volume, 0.0);
     patch.sanitise();
 

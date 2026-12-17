@@ -212,6 +212,10 @@ fn map_note_event(event: NoteEvent<()>) -> Option<Event> {
         NoteEvent::MidiPitchBend { value, .. } => Some(Event::PitchBend {
             normalized: value * 2.0 - 1.0,
         }),
+        NoteEvent::MidiCC { cc: 1, value, .. } => Some(Event::ModWheel { value }),
+        NoteEvent::MidiChannelPressure { pressure, .. } => {
+            Some(Event::Aftertouch { value: pressure })
+        }
         NoteEvent::MidiCC { cc, .. } if cc == 120 || cc == 123 => Some(Event::AllNotesOff),
         _ => None,
     }
@@ -405,6 +409,9 @@ impl PanelHost for EditorHost<'_> {
                 .set_parameter(self.params.float(p), entry.patch.get(p));
             self.setter.end_set_parameter(self.params.float(p));
         }
+        if let Ok(mut guard) = self.params.mod_matrix.lock() {
+            *guard = entry.patch.mod_matrix;
+        }
         self.shared.set_preset(index, entry.name);
     }
 
@@ -512,7 +519,8 @@ impl Plugin for ReplicantPeak {
 
     // Without this the CLAP/VST3 wrappers never hand the plugin any note
     // events, so the engine would be silent no matter what the host sends.
-    const MIDI_INPUT: MidiConfig = MidiConfig::Basic;
+    // MidiCCs also enables Mod Wheel (CC1) and Channel Pressure (Aftertouch).
+    const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
 
     type SysExMessage = ();
     type BackgroundTask = ();

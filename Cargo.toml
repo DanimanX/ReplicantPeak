@@ -12,7 +12,7 @@ members = [
 exclude = ["vendor/egui-baseview", "vendor/baseview", "vendor/nih-plug"]
 
 [workspace.package]
-version = "1.0.10"
+version = "1.2.0"
 edition = "2021"
 rust-version = "1.80"
 license = "MIT"

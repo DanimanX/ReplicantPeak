@@ -3,6 +3,22 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.2.0] — 2026-12-17
+
+### Added
+
+- **2× Polyphase Half-Band Oversampling (`2X HQ` / `1X ECO`)**: 4-allpass polyphase IIR decimator (`HalfBand2x`) wraps the per-voice non-linear core (NCOs, Vsync, FM, pre-filter overdrive, OTA filter, post-filter distortion) and the global post-VCA distortion stage, dramatically reducing high-frequency aliasing while staying lock-free and allocation-free on the audio thread.
+- **Modulated Jon Dattorro Figure-8 Plate/Hall Reverb**: replaces the basic Schroeder reverb with a lush modulated Dattorro tank featuring pre-delay, 4 input diffusers, LFO-modulated tank allpasses, HF/LF damping, symmetric stereo multi-tap readout, and `SMALL` / `MEDIUM` / `LARGE` room modes.
+- **Multi-Tap BBD / Ensemble Chorus & Stereo Ratio Tape Delay**: adds `2-TAP`, `4-TAP`, and 3-phase `ENSEMBLE` chorus modes with analog wet LP filtering, plus smooth delay-time slewing, stereo ping-pong L/R ratios (`1/1`, `3/4`, `2/3`, `1/2`, `3/2`), and LP+HP feedback damping.
+- **3-Stage Analog Distortion & Refined OTA 24 dB Filter**: adds dedicated per-voice **Post-Filter Distortion** (`P::PostFilterDist`) between the filter and VCA, gentle per-stage OTA saturation in the 4-pole ladder, resonance bass-drop compensation, and per-voice DC blocking.
+- **New Oxford Oscillator Upgrades**: adds virtual hard-sync (**Vsync** per oscillator), dedicated **Saw Density & Density Detune**, and **FM 3→1** (completing the FM triangle alongside `1→2` and `2→3`).
+- **64-Table × 5-Frame Wavetable Bank & `.wav` Import**: expands the band-limited mip-mapped bank from 12 to 64 tables (4 classic NCO shapes + 56 Peak-inspired procedural wavetables + 4 firmware-seeded user slots) synthesized with a fast in-place radix-2 IFFT, plus `Bank::with_user_wav()` for importing 16/24-bit PCM and 32-bit float `.wav` wavetables.
+- **16-Slot Modulation Matrix, Mod Env 2, Global LFO 3 & 4, Unison, Voice Modes & Expression**:
+  - Full 16-slot modulation matrix (`src1 × src2 × depth → dest`) with 21 sources and 29 destinations, persisted in DAW sessions.
+  - 3rd AHDSR envelope (**Mod Env 2**) with panel switcher (`M1`/`M2`), global **LFO 3 & 4**, **Unison (1–8 voices)** with detune and stereo spread, **Voice Modes** (`POLY`, `POLY 2`, `MONO`, `MONO LG`), **Animate 1 & 2** macros, and MIDI **Mod Wheel (CC1)** + **Channel Pressure (Aftertouch)** + **Velocity sensitivity**.
+- **Exact Novation Peak `.syx` Single Patch Importer**: rewritten against the verified 527-byte Peak/Summit SysEx map (thanks to `SerErris` in [#11](https://github.com/DanimanX/ReplicantPeak/issues/11)), decoding split 8-bit parameters, osc range/coarse/fine, Vsync, Saw Density, pre/post filter drive, all 3 envelopes, LFO 1–4, FX modes, FM triangle, and all 16 Mod Matrix slots.
+- **Photorealistic v1.2.0 Audio-Visual Demo & New Factory Presets**: added `CS-80 BRASS V1.2` and `OXFORD VSYNC LEAD` factory presets, `crates/peak-core/examples/v12_showcase.rs`, `scripts/render_v12_video.py`, and `assets/replicant_peak_v12_demo.mp4`.
+
 ## [1.0.10] — 2026-12-17
 
 ### Fixed

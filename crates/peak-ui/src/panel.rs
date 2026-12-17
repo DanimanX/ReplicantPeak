@@ -83,18 +83,66 @@ pub fn show(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState) {
         P::AmpSustain,
         P::AmpRelease,
     );
-    envelope(
-        ui,
-        host,
-        state,
-        fenv_rect,
-        "FILTER ENV",
-        P::FilterAttack,
-        P::FilterHold,
-        P::FilterDecay,
-        P::FilterSustain,
-        P::FilterRelease,
+    if state.mod_env_tab == 0 {
+        envelope(
+            ui,
+            host,
+            state,
+            fenv_rect,
+            "MOD ENV 1 (FLT)",
+            P::FilterAttack,
+            P::FilterHold,
+            P::FilterDecay,
+            P::FilterSustain,
+            P::FilterRelease,
+        );
+    } else {
+        envelope(
+            ui,
+            host,
+            state,
+            fenv_rect,
+            "MOD ENV 2",
+            P::ModEnv2Attack,
+            P::ModEnv2Hold,
+            P::ModEnv2Decay,
+            P::ModEnv2Sustain,
+            P::ModEnv2Release,
+        );
+    }
+    // Compact MENV 1 / MENV 2 toggle pill inside the second envelope header.
+    let tab_w = 34.0;
+    let tab_y = fenv_rect.top() + 5.0;
+    let tab2_rect = Rect::from_min_size(
+        pos2(fenv_rect.right() - tab_w - 8.0, tab_y),
+        vec2(tab_w, 14.0),
     );
+    let tab1_rect = Rect::from_min_size(
+        pos2(tab2_rect.left() - tab_w - 3.0, tab_y),
+        vec2(tab_w, 14.0),
+    );
+    if widgets::neon_button(
+        ui,
+        tab1_rect,
+        "M1",
+        accent_for(Accent::Env),
+        state.mod_env_tab == 0,
+    )
+    .clicked()
+    {
+        state.mod_env_tab = 0;
+    }
+    if widgets::neon_button(
+        ui,
+        tab2_rect,
+        "M2",
+        accent_for(Accent::Env),
+        state.mod_env_tab == 1,
+    )
+    .clicked()
+    {
+        state.mod_env_tab = 1;
+    }
     voice_section(ui, host, state, voice_rect);
 
     // Row 3: LFOs and FX.
@@ -171,11 +219,32 @@ fn header(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, rect: R
     painter.text(
         pos2(rect.left(), rect.center().y + 14.0),
         Align2::LEFT_CENTER,
-        "WAVETABLE SYNTHESIZER  \u{00b7}  8 VOICES  \u{00b7}  FIRMWARE-LINKED ENGINE",
+        "NEW OXFORD NCO  \u{00b7}  2X OVERSAMPLED OTA  \u{00b7}  60 WAVETABLES  \u{00b7}  FIRMWARE-LINKED",
         FontId::monospace(8.0),
         DIM,
     );
 
+    // Oversampling HQ toggle pill next to the firmware chip.
+    let os_rect = Rect::from_min_size(
+        pos2(rect.right() - 624.0, rect.center().y - 11.0),
+        vec2(56.0, 22.0),
+    );
+    let is_hq = host.value(P::Oversample).round() as usize == 0;
+    if widgets::neon_button(
+        ui,
+        os_rect,
+        if is_hq { "2X HQ" } else { "1X ECO" },
+        CYAN,
+        is_hq,
+    )
+    .clicked()
+    {
+        host.begin_edit(P::Oversample);
+        host.set(P::Oversample, if is_hq { 1.0 } else { 0.0 });
+        host.end_edit(P::Oversample);
+    }
+
+    let painter = ui.painter();
     // Firmware chip.
     let chip_rect = Rect::from_min_size(
         pos2(rect.right() - 560.0, rect.center().y - 13.0),
@@ -406,13 +475,16 @@ fn oscillator(
     rect: Rect,
     index: usize,
 ) {
-    let (level, wave, shape, tune, fine) = match index {
+    let (level, wave, shape, tune, fine, vsync, dens, fm) = match index {
         0 => (
             P::Osc1Level,
             P::Osc1Shape,
             P::Osc1ShapeAmt,
             P::Osc1Tune,
             P::Osc1Fine,
+            P::Osc1Vsync,
+            P::Osc1SawDensity,
+            P::Fm31,
         ),
         1 => (
             P::Osc2Level,
@@ -420,6 +492,9 @@ fn oscillator(
             P::Osc2ShapeAmt,
             P::Osc2Tune,
             P::Osc2Fine,
+            P::Osc2Vsync,
+            P::Osc2SawDensity,
+            P::Fm12,
         ),
         _ => (
             P::Osc3Level,
@@ -427,12 +502,10 @@ fn oscillator(
             P::Osc3ShapeAmt,
             P::Osc3Tune,
             P::Osc3Fine,
+            P::Osc3Vsync,
+            P::Osc3SawDensity,
+            P::Fm23,
         ),
-    };
-    let fm = match index {
-        1 => Some(P::Fm12),
-        2 => Some(P::Fm23),
-        _ => None,
     };
     let accent = osc_accent(index);
     let content = widgets::section(
@@ -443,35 +516,38 @@ fn oscillator(
         Some(if index == 2 {
             "LOW / FM IN"
         } else {
-            "NCO / GPU SCOPE"
+            "NCO / 2X HQ"
         }),
     );
 
     let wave_h = 16.0;
-    let view_h = 88.0;
-    let bottom_h = 74.0;
+    let view_h = 80.0;
+    let bottom_h = 70.0;
     let gap = 4.0;
-    let shape_h = (content.height() - wave_h - view_h - bottom_h - gap * 3.0).clamp(72.0, 118.0);
+    let mid_h = (content.height() - wave_h - view_h - bottom_h - gap * 3.0).clamp(64.0, 96.0);
 
     let wave_rect = Rect::from_min_size(content.min, vec2(content.width(), wave_h));
     let view_rect = Rect::from_min_size(
         pos2(content.left(), wave_rect.bottom() + gap),
         vec2(content.width(), view_h),
     );
-    let shape_rect = Rect::from_center_size(
-        pos2(content.center().x, view_rect.bottom() + gap + shape_h * 0.5),
-        vec2(content.width() * 0.90, shape_h),
-    );
+    let mid_y = view_rect.bottom() + gap;
+    let mid_w = content.width() / 3.0;
+    for (i, p) in [shape, vsync, dens].iter().enumerate() {
+        let r = Rect::from_min_size(
+            pos2(content.left() + i as f32 * mid_w, mid_y),
+            vec2(mid_w, mid_h),
+        );
+        param_knob(ui, host, state, r, *p, accent);
+    }
 
     wave_strip(ui, host, wave_rect, wave, accent);
     wavetable_view(ui, host, state, view_rect, wave, shape, index, accent);
-    param_knob(ui, host, state, shape_rect, shape, accent);
 
-    let params = [level, tune, fine, fm.unwrap_or(level)];
-    let count = if fm.is_some() { 4 } else { 3 };
-    let knob_w = content.width() / count as f32;
+    let params = [level, tune, fine, fm];
+    let knob_w = content.width() / 4.0;
     let knob_y = content.bottom() - bottom_h;
-    for (i, p) in params.iter().take(count).enumerate() {
+    for (i, p) in params.iter().enumerate() {
         let r = Rect::from_min_size(
             pos2(content.left() + i as f32 * knob_w, knob_y),
             vec2(knob_w, bottom_h),
@@ -1023,18 +1099,19 @@ fn display(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, rect: 
 
 fn filter_section(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, rect: Rect) {
     let accent = accent_for(Accent::Filter);
-    let content = widgets::section(ui, rect, "FILTER", accent, Some("STATE VARIABLE"));
+    let content = widgets::section(ui, rect, "FILTER", accent, Some("OTA 12/24dB · PRE/POST"));
 
     let params = [
         P::Cutoff,
         P::Reso,
         P::Drive,
+        P::PostFilterDist,
         P::FilterEnvAmt,
         P::Keytrack,
         P::Osc3FilterMod,
         P::NoiseTone,
     ];
-    let widths = [0.22, 0.13, 0.13, 0.13, 0.13, 0.13, 0.13];
+    let widths = [0.16, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12];
     let mut x = content.left();
     for (p, weight) in params.iter().zip(widths) {
         let w = content.width() * weight;
@@ -1177,28 +1254,66 @@ fn draw_env_graph(
 
 fn voice_section(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, rect: Rect) {
     let accent = accent_for(Accent::Voice);
-    let content = widgets::section(ui, rect, "VOICE & MASTER", accent, None);
-    let cell = content.width() / 6.0;
-    for (i, p) in [
-        P::Polyphony,
+    let content = widgets::section(ui, rect, "VOICE & UNISON", accent, None);
+    let knobs = [
+        P::UnisonVoices,
+        P::UnisonDetune,
+        P::UnisonSpread,
         P::Glide,
-        P::BendRange,
         P::Drift,
         P::Diverge,
         P::Volume,
-    ]
-    .iter()
-    .enumerate()
-    {
+    ];
+    let cell = content.width() / knobs.len() as f32;
+    for (i, p) in knobs.iter().enumerate() {
         let r = Rect::from_min_size(
-            pos2(content.left() + i as f32 * cell, content.top() + 6.0),
-            vec2(cell, 112.0),
+            pos2(content.left() + i as f32 * cell, content.top() + 2.0),
+            vec2(cell, 90.0),
         );
         param_knob(ui, host, state, r, *p, accent);
     }
 
+    // Voice mode selector + Animate 1/2 triggers.
+    let modes = peak_core::params::VOICE_MODES;
+    let cur_mode = host.value(P::VoiceMode).round() as usize;
+    let mode_bar = Rect::from_min_max(
+        pos2(content.left(), content.top() + 94.0),
+        pos2(content.right(), content.top() + 112.0),
+    );
+    let total_btns = modes.len() + 2;
+    let bw = mode_bar.width() / total_btns as f32;
+    for (i, name) in modes.iter().enumerate() {
+        let r = Rect::from_min_size(
+            pos2(mode_bar.left() + i as f32 * bw, mode_bar.top()),
+            vec2(bw - 3.0, mode_bar.height()),
+        );
+        if widgets::neon_button(ui, r, name, accent, i == cur_mode).clicked() {
+            host.begin_edit(P::VoiceMode);
+            host.set(P::VoiceMode, i as f32);
+            host.end_edit(P::VoiceMode);
+        }
+    }
+    for (idx, (p, lbl)) in [(P::Animate1, "ANM 1"), (P::Animate2, "ANM 2")]
+        .iter()
+        .enumerate()
+    {
+        let r = Rect::from_min_size(
+            pos2(
+                mode_bar.left() + (modes.len() + idx) as f32 * bw,
+                mode_bar.top(),
+            ),
+            vec2(bw - 3.0, mode_bar.height()),
+        );
+        let on = host.value(*p) > 0.5;
+        if widgets::neon_button(ui, r, lbl, MAGENTA, on).clicked() {
+            host.begin_edit(*p);
+            host.set(*p, if on { 0.0 } else { 1.0 });
+            host.end_edit(*p);
+        }
+    }
+
     // Hardware 8 Voice LEDs (matching Novation Peak front panel)
-    let leds_y = content.bottom() - 46.0;
+    let leds_y = content.bottom() - 38.0;
     let led_step = content.width() / 8.0;
     let active_count = host.active_voices();
     let painter = ui.painter();
@@ -1310,7 +1425,7 @@ fn fx_section(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, rec
         rect,
         "FX",
         accent,
-        Some("DIST \u{2192} CHORUS \u{2192} DELAY \u{2192} REVERB"),
+        Some("2X DIST \u{2192} BBD CHORUS \u{2192} RATIO DELAY \u{2192} DATTORRO REVERB"),
     );
     let params = [
         P::Dist,
@@ -1319,16 +1434,52 @@ fn fx_section(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, rec
         P::DelayFeedback,
         P::DelayMix,
         P::ReverbSize,
+        P::ReverbDamp,
         P::ReverbMix,
     ];
+    let knob_h = content.height() - 22.0;
     let cell = content.width() / params.len() as f32;
     for (i, p) in params.iter().enumerate() {
         let r = Rect::from_min_size(
             pos2(content.left() + i as f32 * cell, content.top() + 2.0),
-            vec2(cell, content.height() - 2.0),
+            vec2(cell, knob_h),
         );
         param_knob(ui, host, state, r, *p, accent);
     }
+
+    // Compact mode pills for Chorus Type, Delay L/R Ratio, Reverb Type.
+    let pill_y = content.bottom() - 18.0;
+    let pill_h = 16.0;
+    let cycle_pill = |ui: &mut Ui, host: &mut dyn PanelHost, x: f32, w: f32, p: P, prefix: &str| {
+        let cur = host.value(p).round() as usize;
+        let label = format!("{prefix}: {}", format(p.spec(), cur as f32));
+        let r = Rect::from_min_size(pos2(x, pill_y), vec2(w, pill_h));
+        if widgets::neon_button(ui, r, &label, accent, true).clicked() {
+            let max = p.spec().max as usize;
+            let next = if cur >= max { 0 } else { cur + 1 };
+            host.begin_edit(p);
+            host.set(p, next as f32);
+            host.end_edit(p);
+        }
+    };
+    let pw = (content.width() - 12.0) / 3.0;
+    cycle_pill(ui, host, content.left(), pw, P::ChorusType, "CH");
+    cycle_pill(
+        ui,
+        host,
+        content.left() + pw + 6.0,
+        pw,
+        P::DelayRatio,
+        "DLY",
+    );
+    cycle_pill(
+        ui,
+        host,
+        content.left() + (pw + 6.0) * 2.0,
+        pw,
+        P::ReverbType,
+        "REV",
+    );
 }
 
 fn footer(

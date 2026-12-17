@@ -147,6 +147,8 @@ pub struct PanelState {
     pub preset_msg: Option<String>,
     pub import_syx_open: bool,
     pub syx_path_input: String,
+    /// 0 = Filter / Mod Env 1, 1 = Mod Env 2.
+    pub mod_env_tab: usize,
 }
 
 impl PanelState {

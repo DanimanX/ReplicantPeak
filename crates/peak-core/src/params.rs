@@ -117,20 +117,359 @@ pub enum P {
     Drift,
     Diverge,
     NoiseTone,
+    // Peak v1.2 fidelity overhaul. Appended so v1.0 presets keep their layout.
+    Osc1Vsync,
+    Osc2Vsync,
+    Osc3Vsync,
+    Osc1SawDensity,
+    Osc2SawDensity,
+    Osc3SawDensity,
+    SawDensityDetune,
+    Fm31,
+    PostFilterDist,
+    ModEnv2Attack,
+    ModEnv2Hold,
+    ModEnv2Decay,
+    ModEnv2Sustain,
+    ModEnv2Release,
+    AmpVelSens,
+    FilterVelSens,
+    Lfo3Rate,
+    Lfo3Shape,
+    Lfo4Rate,
+    Lfo4Shape,
+    VoiceMode,
+    UnisonVoices,
+    UnisonDetune,
+    UnisonSpread,
+    Animate1,
+    Animate2,
+    ChorusType,
+    ReverbType,
+    ReverbDamp,
+    ReverbMod,
+    DelayRatio,
+    Oversample,
 }
 
+/// 64 oscillator shapes: 4 classic NCO waveforms, 56 Peak-inspired procedural
+/// 5-frame wavetables, and 4 firmware-seeded / user `.wav` wavetable slots.
+/// Indices 0..=7 match v1.0.x so existing presets keep their exact timbre.
 pub const WAVE_NAMES: &[&str] = &[
-    "SINE", "TRI", "SAW", "SQUARE", "PULSE 25", "PULSE 12", "HARMONIC", "FORMANT", "USER A",
-    "USER B", "USER C", "USER D",
+    // 0..=3: classic NCO shapes
+    "SINE", "TRI", "SAW", "SQUARE",
+    // 4..=7: v1.0.x factory tables (kept at original indices)
+    "PULSE 25", "PULSE 12", "HARMONIC", "FORMANT",
+    // 8..=59: 52 additional Peak-inspired 5-frame wavetables
+    "BS SINE", "OCTAVES", "CHORDS", "ORGAN", "E.PIANO", "VOX OOO", "VOX YAH", "WINDS", "SOFTCLAV",
+    "STRING", "BASSORGN", "ACID", "BUZZY", "CHORAL", "DEEP", "DUB", "FLAME", "GLASSSAW", "GLASSY",
+    "GRIME", "HEAVY", "LADDERS", "LEAD", "MODEM", "MONSTER", "SCREECH", "SEABASE", "SPIRALS",
+    "STEEL", "SUNRISE", "SWELL", "THICKER", "TIDES", "TOKYO", "V.CHORD", "VOCALOID", "VOWELLED",
+    "WEIRDVOX", "YEAH", "ZING", "TUBEY", "WOBBLER", "DIDGERY", "HARSH", "CAROUSEL", "CLIMBING",
+    "FM BELL", "BRASS", "METALLIC", "HOLLOW", "SUB HARM", "SHIMMER",
+    // 60..=63: firmware-seeded / user `.wav` slots
+    "USER A", "USER B", "USER C", "USER D",
 ];
 // Keep the first four entries in place: v1.0.0 presets store the index.
 pub const FILTER_NAMES: &[&str] = &["LP 12", "LP 24", "BP 12", "HP 24", "BP 24", "HP 12"];
 pub const LFO_SHAPES: &[&str] = &["SINE", "TRI", "SAW", "SQUARE", "S&H"];
 pub const LFO_DESTS: &[&str] = &["PITCH", "FILTER", "SHAPE", "AMP"];
+pub const VOICE_MODES: &[&str] = &["POLY", "POLY 2", "MONO", "MONO LG"];
+pub const CHORUS_TYPES: &[&str] = &["2-TAP", "4-TAP", "ENSEMBLE"];
+pub const REVERB_TYPES: &[&str] = &["SMALL", "MEDIUM", "LARGE"];
+pub const DELAY_RATIOS: &[&str] = &["1/1", "3/4", "2/3", "1/2", "3/2"];
+pub const OVERSAMPLE_MODES: &[&str] = &["2X HQ", "1X ECO"];
 pub const SHAPE_NAMES: &[&str] = WAVE_NAMES;
 
+pub const MOD_SLOTS: usize = 16;
+
+/// Modulation matrix source, matching the Novation Peak source catalogue.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ModSource {
+    #[default]
+    Direct = 0,
+    ModWheel = 1,
+    Aftertouch = 2,
+    Velocity = 3,
+    Keyboard = 4,
+    Lfo1Uni = 5,
+    Lfo1Bi = 6,
+    Lfo2Uni = 7,
+    Lfo2Bi = 8,
+    AmpEnv = 9,
+    ModEnv1 = 10,
+    ModEnv2 = 11,
+    Animate1 = 12,
+    Animate2 = 13,
+    Lfo3Uni = 14,
+    Lfo3Bi = 15,
+    Lfo4Uni = 16,
+    Lfo4Bi = 17,
+    BendUp = 18,
+    BendDown = 19,
+    Noise = 20,
+}
+
+impl ModSource {
+    pub const ALL: &'static [ModSource] = &[
+        ModSource::Direct,
+        ModSource::ModWheel,
+        ModSource::Aftertouch,
+        ModSource::Velocity,
+        ModSource::Keyboard,
+        ModSource::Lfo1Uni,
+        ModSource::Lfo1Bi,
+        ModSource::Lfo2Uni,
+        ModSource::Lfo2Bi,
+        ModSource::AmpEnv,
+        ModSource::ModEnv1,
+        ModSource::ModEnv2,
+        ModSource::Animate1,
+        ModSource::Animate2,
+        ModSource::Lfo3Uni,
+        ModSource::Lfo3Bi,
+        ModSource::Lfo4Uni,
+        ModSource::Lfo4Bi,
+        ModSource::BendUp,
+        ModSource::BendDown,
+        ModSource::Noise,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ModSource::Direct => "DIRECT",
+            ModSource::ModWheel => "MODWHL",
+            ModSource::Aftertouch => "AFTCH",
+            ModSource::Velocity => "VELOC",
+            ModSource::Keyboard => "KEYBD",
+            ModSource::Lfo1Uni => "LFO1+",
+            ModSource::Lfo1Bi => "LFO1+-",
+            ModSource::Lfo2Uni => "LFO2+",
+            ModSource::Lfo2Bi => "LFO2+-",
+            ModSource::AmpEnv => "AMPENV",
+            ModSource::ModEnv1 => "MENV1",
+            ModSource::ModEnv2 => "MENV2",
+            ModSource::Animate1 => "ANIM 1",
+            ModSource::Animate2 => "ANIM 2",
+            ModSource::Lfo3Uni => "LFO3+",
+            ModSource::Lfo3Bi => "LFO3+-",
+            ModSource::Lfo4Uni => "LFO4+",
+            ModSource::Lfo4Bi => "LFO4+-",
+            ModSource::BendUp => "BEND+",
+            ModSource::BendDown => "BEND-",
+            ModSource::Noise => "NOISE",
+        }
+    }
+
+    /// Decode a Peak SysEx modulation source byte (0x00..=0x17).
+    pub fn from_syx(code: u8) -> Self {
+        match code {
+            0x00 => ModSource::Direct,
+            0x01 => ModSource::ModWheel,
+            0x02 => ModSource::Aftertouch,
+            0x03 | 0x04 => ModSource::ModWheel, // Expr/Breath pedals fall back to ModWheel
+            0x05 => ModSource::Velocity,
+            0x06 => ModSource::Keyboard,
+            0x07 => ModSource::Lfo1Uni,
+            0x08 => ModSource::Lfo1Bi,
+            0x09 => ModSource::Lfo2Uni,
+            0x0A => ModSource::Lfo2Bi,
+            0x0B => ModSource::AmpEnv,
+            0x0C => ModSource::ModEnv1,
+            0x0D => ModSource::ModEnv2,
+            0x0E => ModSource::Animate1,
+            0x0F => ModSource::Animate2,
+            0x11 => ModSource::Lfo3Uni,
+            0x12 => ModSource::Lfo3Bi,
+            0x13 => ModSource::Lfo4Uni,
+            0x14 => ModSource::Lfo4Bi,
+            0x15 => ModSource::BendUp,
+            0x16 => ModSource::BendDown,
+            0x17 => ModSource::Noise,
+            _ => ModSource::Direct,
+        }
+    }
+}
+
+/// Modulation matrix destination, matching Peak's core synthesis destinations.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum ModDest {
+    #[default]
+    Osc123Pitch = 0,
+    Osc1Pitch = 1,
+    Osc2Pitch = 2,
+    Osc3Pitch = 3,
+    Osc1Vsync = 4,
+    Osc2Vsync = 5,
+    Osc3Vsync = 6,
+    Osc1Shape = 7,
+    Osc2Shape = 8,
+    Osc3Shape = 9,
+    Osc123Shape = 10,
+    Osc1Level = 11,
+    Osc2Level = 12,
+    Osc3Level = 13,
+    NoiseLevel = 14,
+    RingLevel = 15,
+    VcaLevel = 16,
+    FilterDrive = 17,
+    PostFilterDist = 18,
+    FilterCutoff = 19,
+    FilterReso = 20,
+    Lfo1Rate = 21,
+    Lfo2Rate = 22,
+    Fm12 = 23,
+    Fm23 = 24,
+    Fm31 = 25,
+    Osc3FilterMod = 26,
+    NoiseFilterMod = 27,
+    Pan = 28,
+}
+
+impl ModDest {
+    pub const ALL: &'static [ModDest] = &[
+        ModDest::Osc123Pitch,
+        ModDest::Osc1Pitch,
+        ModDest::Osc2Pitch,
+        ModDest::Osc3Pitch,
+        ModDest::Osc1Vsync,
+        ModDest::Osc2Vsync,
+        ModDest::Osc3Vsync,
+        ModDest::Osc1Shape,
+        ModDest::Osc2Shape,
+        ModDest::Osc3Shape,
+        ModDest::Osc123Shape,
+        ModDest::Osc1Level,
+        ModDest::Osc2Level,
+        ModDest::Osc3Level,
+        ModDest::NoiseLevel,
+        ModDest::RingLevel,
+        ModDest::VcaLevel,
+        ModDest::FilterDrive,
+        ModDest::PostFilterDist,
+        ModDest::FilterCutoff,
+        ModDest::FilterReso,
+        ModDest::Lfo1Rate,
+        ModDest::Lfo2Rate,
+        ModDest::Fm12,
+        ModDest::Fm23,
+        ModDest::Fm31,
+        ModDest::Osc3FilterMod,
+        ModDest::NoiseFilterMod,
+        ModDest::Pan,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ModDest::Osc123Pitch => "O123 PTCH",
+            ModDest::Osc1Pitch => "OSC1 PTCH",
+            ModDest::Osc2Pitch => "OSC2 PTCH",
+            ModDest::Osc3Pitch => "OSC3 PTCH",
+            ModDest::Osc1Vsync => "OSC1 VSYN",
+            ModDest::Osc2Vsync => "OSC2 VSYN",
+            ModDest::Osc3Vsync => "OSC3 VSYN",
+            ModDest::Osc1Shape => "OSC1 SHPE",
+            ModDest::Osc2Shape => "OSC2 SHPE",
+            ModDest::Osc3Shape => "OSC3 SHPE",
+            ModDest::Osc123Shape => "O123 SHPE",
+            ModDest::Osc1Level => "OSC1 LVL",
+            ModDest::Osc2Level => "OSC2 LVL",
+            ModDest::Osc3Level => "OSC3 LVL",
+            ModDest::NoiseLevel => "NOISE LVL",
+            ModDest::RingLevel => "RING LVL",
+            ModDest::VcaLevel => "VCA LVL",
+            ModDest::FilterDrive => "FILT DRV",
+            ModDest::PostFilterDist => "POST DST",
+            ModDest::FilterCutoff => "CUTOFF",
+            ModDest::FilterReso => "RESO",
+            ModDest::Lfo1Rate => "LFO1 RTE",
+            ModDest::Lfo2Rate => "LFO2 RTE",
+            ModDest::Fm12 => "FM 1>2",
+            ModDest::Fm23 => "FM 2>3",
+            ModDest::Fm31 => "FM 3>1",
+            ModDest::Osc3FilterMod => "O3>FILT",
+            ModDest::NoiseFilterMod => "NS>FILT",
+            ModDest::Pan => "PAN",
+        }
+    }
+
+    /// Decode a Peak SysEx modulation destination byte (0x00..=0x30).
+    pub fn from_syx(code: u8) -> Option<Self> {
+        Some(match code {
+            0x00 => ModDest::Osc123Pitch,
+            0x01 => ModDest::Osc1Pitch,
+            0x02 => ModDest::Osc2Pitch,
+            0x03 => ModDest::Osc3Pitch,
+            0x04 => ModDest::Osc1Vsync,
+            0x05 => ModDest::Osc2Vsync,
+            0x06 => ModDest::Osc3Vsync,
+            0x07 => ModDest::Osc1Shape,
+            0x08 => ModDest::Osc2Shape,
+            0x09 => ModDest::Osc3Shape,
+            0x0A => ModDest::Osc1Level,
+            0x0B => ModDest::Osc2Level,
+            0x0C => ModDest::Osc3Level,
+            0x0D => ModDest::NoiseLevel,
+            0x0E => ModDest::RingLevel,
+            0x0F => ModDest::VcaLevel,
+            0x10 => ModDest::FilterDrive,
+            0x11 => ModDest::PostFilterDist,
+            0x12 => ModDest::FilterCutoff,
+            0x13 => ModDest::FilterReso,
+            0x14 => ModDest::Lfo1Rate,
+            0x15 => ModDest::Lfo2Rate,
+            0x1F => ModDest::Fm12,
+            0x20 => ModDest::Fm23,
+            0x21 => ModDest::Fm31,
+            0x23 => ModDest::Osc3FilterMod,
+            0x24 => ModDest::NoiseFilterMod,
+            0x26 => ModDest::Pan,
+            0x27 => ModDest::Osc123Shape,
+            _ => return None,
+        })
+    }
+}
+
+/// One row of the 16-slot modulation matrix: `src1 * src2 * depth -> dest`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ModSlot {
+    pub src1: ModSource,
+    pub src2: ModSource,
+    /// Bipolar depth in `-1.0..=1.0` (`0.0` = inactive).
+    pub depth: f32,
+    pub dest: ModDest,
+}
+
+impl Default for ModSlot {
+    fn default() -> Self {
+        Self {
+            src1: ModSource::Direct,
+            src2: ModSource::Direct,
+            depth: 0.0,
+            dest: ModDest::FilterCutoff,
+        }
+    }
+}
+
+impl ModSlot {
+    pub const fn new(src1: ModSource, src2: ModSource, depth: f32, dest: ModDest) -> Self {
+        Self {
+            src1,
+            src2,
+            depth,
+            dest,
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.depth.abs() > 1e-4
+    }
+}
+
 impl P {
-    pub const COUNT: usize = 60;
+    pub const COUNT: usize = 92;
 
     pub const ALL: [P; Self::COUNT] = [
         P::Osc1Level,
@@ -193,6 +532,38 @@ impl P {
         P::Drift,
         P::Diverge,
         P::NoiseTone,
+        P::Osc1Vsync,
+        P::Osc2Vsync,
+        P::Osc3Vsync,
+        P::Osc1SawDensity,
+        P::Osc2SawDensity,
+        P::Osc3SawDensity,
+        P::SawDensityDetune,
+        P::Fm31,
+        P::PostFilterDist,
+        P::ModEnv2Attack,
+        P::ModEnv2Hold,
+        P::ModEnv2Decay,
+        P::ModEnv2Sustain,
+        P::ModEnv2Release,
+        P::AmpVelSens,
+        P::FilterVelSens,
+        P::Lfo3Rate,
+        P::Lfo3Shape,
+        P::Lfo4Rate,
+        P::Lfo4Shape,
+        P::VoiceMode,
+        P::UnisonVoices,
+        P::UnisonDetune,
+        P::UnisonSpread,
+        P::Animate1,
+        P::Animate2,
+        P::ChorusType,
+        P::ReverbType,
+        P::ReverbDamp,
+        P::ReverbMod,
+        P::DelayRatio,
+        P::Oversample,
     ];
 
     pub fn index(self) -> usize {
@@ -208,7 +579,7 @@ impl P {
                 "osc1_shape",
                 "WAVE",
                 0.0,
-                11.0,
+                63.0,
                 2.0,
                 Choice(WAVE_NAMES),
                 false,
@@ -230,7 +601,7 @@ impl P {
                 "osc2_shape",
                 "WAVE",
                 0.0,
-                11.0,
+                63.0,
                 2.0,
                 Choice(WAVE_NAMES),
                 false,
@@ -252,7 +623,7 @@ impl P {
                 "osc3_shape",
                 "WAVE",
                 0.0,
-                11.0,
+                63.0,
                 2.0,
                 Choice(WAVE_NAMES),
                 false,
@@ -276,19 +647,8 @@ impl P {
             ),
             P::Reso => ("reso", "RESO", 0.0, 1.0, 0.12, Percent, false, Filter),
             P::Drive => ("drive", "DRIVE", 0.0, 1.0, 0.18, Percent, false, Filter),
-            P::FilterEnvAmt => (
-                "filter_env",
-                "ENV AMT",
-                -1.0,
-                1.0,
-                0.30,
-                Percent,
-                false,
-                Filter,
-            ),
-            P::Keytrack => (
-                "keytrack", "KEYTRACK", 0.0, 1.0, 0.30, Percent, false, Filter,
-            ),
+            P::FilterEnvAmt => ("filter_env", "ENV", -1.0, 1.0, 0.30, Percent, false, Filter),
+            P::Keytrack => ("keytrack", "KEYTRK", 0.0, 1.0, 0.30, Percent, false, Filter),
             P::FilterType => (
                 "filter_type",
                 "TYPE",
@@ -424,7 +784,7 @@ impl P {
                 false,
                 Voice,
             ),
-            P::Volume => ("volume", "MASTER", -36.0, 6.0, -3.0, Db, false, Voice),
+            P::Volume => ("volume", "VOL", -36.0, 6.0, -3.0, Db, false, Voice),
             P::Osc1ShapeAmt => (
                 "osc1_shape_amt",
                 "SHAPE",
@@ -457,7 +817,7 @@ impl P {
             ),
             P::Osc3FilterMod => (
                 "osc3_filter_mod",
-                "OSC3 MOD",
+                "O3 MOD",
                 -1.0,
                 1.0,
                 0.0,
@@ -480,17 +840,229 @@ impl P {
             P::Lfo2Fade => ("lfo2_fade", "FADE", 0.0, 5_000.0, 0.0, Ms, false, Lfo),
             P::Fm12 => ("fm12", "FM 1>2", 0.0, 1.0, 0.0, Percent, false, Osc),
             P::Fm23 => ("fm23", "FM 2>3", 0.0, 1.0, 0.0, Percent, false, Osc),
-            P::Drift => ("drift", "DRIFT", 0.0, 1.0, 0.06, Percent, false, Voice),
-            P::Diverge => ("diverge", "DIVERGE", 0.0, 1.0, 0.04, Percent, false, Voice),
-            P::NoiseTone => (
-                "noise_tone",
-                "NOISE LP",
+            P::Drift => ("drift", "DRFT", 0.0, 1.0, 0.06, Percent, false, Voice),
+            P::Diverge => ("diverge", "DIV", 0.0, 1.0, 0.04, Percent, false, Voice),
+            P::NoiseTone => ("noise_tone", "NOISE", 0.0, 1.0, 1.0, Percent, false, Mixer),
+            P::Osc1Vsync => ("osc1_vsync", "VSYNC", 0.0, 1.0, 0.0, Percent, false, Osc),
+            P::Osc2Vsync => ("osc2_vsync", "VSYNC", 0.0, 1.0, 0.0, Percent, false, Osc),
+            P::Osc3Vsync => ("osc3_vsync", "VSYNC", 0.0, 1.0, 0.0, Percent, false, Osc),
+            P::Osc1SawDensity => (
+                "osc1_saw_density",
+                "DENSITY",
                 0.0,
                 1.0,
-                1.0,
+                0.0,
                 Percent,
                 false,
-                Mixer,
+                Osc,
+            ),
+            P::Osc2SawDensity => (
+                "osc2_saw_density",
+                "DENSITY",
+                0.0,
+                1.0,
+                0.0,
+                Percent,
+                false,
+                Osc,
+            ),
+            P::Osc3SawDensity => (
+                "osc3_saw_density",
+                "DENSITY",
+                0.0,
+                1.0,
+                0.0,
+                Percent,
+                false,
+                Osc,
+            ),
+            P::SawDensityDetune => (
+                "saw_density_detune",
+                "DENS DET",
+                0.0,
+                1.0,
+                0.35,
+                Percent,
+                false,
+                Osc,
+            ),
+            P::Fm31 => ("fm31", "FM 3>1", 0.0, 1.0, 0.0, Percent, false, Osc),
+            P::PostFilterDist => (
+                "post_filter_dist",
+                "POST",
+                0.0,
+                1.0,
+                0.0,
+                Percent,
+                false,
+                Filter,
+            ),
+            P::ModEnv2Attack => (
+                "mod_env2_attack",
+                "ATTACK",
+                1.0,
+                18_000.0,
+                15.0,
+                Ms,
+                true,
+                FilterEnv,
+            ),
+            P::ModEnv2Hold => (
+                "mod_env2_hold",
+                "HOLD",
+                0.0,
+                5_000.0,
+                0.0,
+                Ms,
+                false,
+                FilterEnv,
+            ),
+            P::ModEnv2Decay => (
+                "mod_env2_decay",
+                "DECAY",
+                10.0,
+                22_000.0,
+                600.0,
+                Ms,
+                true,
+                FilterEnv,
+            ),
+            P::ModEnv2Sustain => (
+                "mod_env2_sustain",
+                "SUSTAIN",
+                0.0,
+                1.0,
+                0.35,
+                Percent,
+                false,
+                FilterEnv,
+            ),
+            P::ModEnv2Release => (
+                "mod_env2_release",
+                "RELEASE",
+                10.0,
+                24_000.0,
+                500.0,
+                Ms,
+                true,
+                FilterEnv,
+            ),
+            P::AmpVelSens => (
+                "amp_vel_sens",
+                "AMP VEL",
+                -1.0,
+                1.0,
+                0.25,
+                Percent,
+                false,
+                AmpEnv,
+            ),
+            P::FilterVelSens => (
+                "filter_vel_sens",
+                "FLT VEL",
+                -1.0,
+                1.0,
+                0.15,
+                Percent,
+                false,
+                FilterEnv,
+            ),
+            P::Lfo3Rate => ("lfo3_rate", "RATE", 0.02, 200.0, 0.6, Rate, true, Lfo),
+            P::Lfo3Shape => (
+                "lfo3_shape",
+                "SHAPE",
+                0.0,
+                4.0,
+                0.0,
+                Choice(LFO_SHAPES),
+                false,
+                Lfo,
+            ),
+            P::Lfo4Rate => ("lfo4_rate", "RATE", 0.02, 200.0, 1.8, Rate, true, Lfo),
+            P::Lfo4Shape => (
+                "lfo4_shape",
+                "SHAPE",
+                0.0,
+                4.0,
+                0.0,
+                Choice(LFO_SHAPES),
+                false,
+                Lfo,
+            ),
+            P::VoiceMode => (
+                "voice_mode",
+                "MODE",
+                0.0,
+                3.0,
+                0.0,
+                Choice(VOICE_MODES),
+                false,
+                Voice,
+            ),
+            P::UnisonVoices => ("unison_voices", "UNI", 1.0, 8.0, 1.0, Index, false, Voice),
+            P::UnisonDetune => (
+                "unison_detune",
+                "DET",
+                0.0,
+                1.0,
+                0.20,
+                Percent,
+                false,
+                Voice,
+            ),
+            P::UnisonSpread => (
+                "unison_spread",
+                "SPRD",
+                0.0,
+                1.0,
+                0.50,
+                Percent,
+                false,
+                Voice,
+            ),
+            P::Animate1 => ("animate1", "ANIM 1", 0.0, 1.0, 0.0, Percent, false, Voice),
+            P::Animate2 => ("animate2", "ANIM 2", 0.0, 1.0, 0.0, Percent, false, Voice),
+            P::ChorusType => (
+                "chorus_type",
+                "CH TYPE",
+                0.0,
+                2.0,
+                1.0,
+                Choice(CHORUS_TYPES),
+                false,
+                Fx,
+            ),
+            P::ReverbType => (
+                "reverb_type",
+                "REV TYPE",
+                0.0,
+                2.0,
+                1.0,
+                Choice(REVERB_TYPES),
+                false,
+                Fx,
+            ),
+            P::ReverbDamp => ("reverb_damp", "DAMP", 0.0, 1.0, 0.40, Percent, false, Fx),
+            P::ReverbMod => ("reverb_mod", "MOD", 0.0, 1.0, 0.45, Percent, false, Fx),
+            P::DelayRatio => (
+                "delay_ratio",
+                "RATIO",
+                0.0,
+                4.0,
+                1.0,
+                Choice(DELAY_RATIOS),
+                false,
+                Fx,
+            ),
+            P::Oversample => (
+                "oversample",
+                "HQ OS",
+                0.0,
+                1.0,
+                0.0,
+                Choice(OVERSAMPLE_MODES),
+                false,
+                Voice,
             ),
         };
         ParamSpec {
@@ -582,14 +1154,16 @@ pub fn format(spec: ParamSpec, value: f32) -> String {
 pub struct Patch {
     values: [f32; P::COUNT],
     pub name: String,
+    pub mod_matrix: [ModSlot; MOD_SLOTS],
 }
 
 impl Serialize for Patch {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let mut state = serializer.serialize_struct("Patch", 2)?;
+        let mut state = serializer.serialize_struct("Patch", 3)?;
         state.serialize_field("values", &self.values[..])?;
         state.serialize_field("name", &self.name)?;
+        state.serialize_field("mod_matrix", &self.mod_matrix[..])?;
         state.end()
     }
 }
@@ -602,11 +1176,16 @@ impl<'de> Deserialize<'de> for Patch {
             values: Vec<f32>,
             #[serde(default = "default_name")]
             name: String,
+            #[serde(default)]
+            mod_matrix: Vec<ModSlot>,
         }
         let repr = Repr::deserialize(deserializer)?;
         let mut patch = Patch::default();
         for (slot, value) in patch.values.iter_mut().zip(repr.values.iter()) {
             *slot = *value;
+        }
+        for (dst, src) in patch.mod_matrix.iter_mut().zip(repr.mod_matrix.iter()) {
+            *dst = *src;
         }
         patch.name = repr.name;
         patch.sanitise();
@@ -627,6 +1206,7 @@ impl Default for Patch {
         Self {
             values,
             name: default_name(),
+            mod_matrix: [ModSlot::default(); MOD_SLOTS],
         }
     }
 }
@@ -663,6 +1243,19 @@ impl Patch {
         self.set(p, p.spec().default);
     }
 
+    /// Configure one slot of the 16-slot modulation matrix.
+    pub fn set_mod_slot(&mut self, index: usize, slot: ModSlot) {
+        if let Some(dst) = self.mod_matrix.get_mut(index) {
+            let mut s = slot;
+            s.depth = if s.depth.is_finite() {
+                s.depth.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
+            *dst = s;
+        }
+    }
+
     /// Clamp and round choice parameters after deserialising untrusted state.
     pub fn sanitise(&mut self) {
         for p in P::ALL {
@@ -670,6 +1263,13 @@ impl Patch {
             let v = if v.is_finite() { v } else { p.spec().default };
             self.values[p.index()] = v;
             self.set(p, v);
+        }
+        for slot in self.mod_matrix.iter_mut() {
+            if !slot.depth.is_finite() {
+                slot.depth = 0.0;
+            } else {
+                slot.depth = slot.depth.clamp(-1.0, 1.0);
+            }
         }
         if self.name.len() > 24 || self.name.trim().is_empty() {
             self.name = default_name();

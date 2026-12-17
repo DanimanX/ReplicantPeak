@@ -98,15 +98,45 @@ Amp.
 - The FX chain remains distortion → chorus → delay → reverb, with the same
   controls as before.
 
+## v1.2.0 Fidelity Overhaul
+
+In **v1.2.0**, ReplicantPeak closes most of the architectural and tonal gaps listed
+in v1.0.x while remaining transparent about what cannot be cloned 1:1 from public
+material:
+
+- **2× Polyphase Half-Band Oversampling**: wraps the per-voice non-linear chain
+  (NCOs, Vsync, FM triangle, pre-filter overdrive, OTA filter, post-filter distortion)
+  and the global post-VCA distortion stage to suppress digital aliasing.
+- **All 3 Analogue Distortion Stages & Upgraded OTA Filter**: adds per-voice
+  **Post-Filter Distortion**, gentle per-stage OTA saturation in 24 dB mode,
+  resonance bass-drop compensation, and per-voice DC blocking.
+- **New Oxford Oscillators**: adds **Vsync** (virtual oscillator hard-sync),
+  dedicated **Saw Density & Density Detune**, **FM 3→1**, a **64-table × 5-frame**
+  band-limited wavetable bank (4 classic NCOs + 56 Peak-inspired procedural tables
+  + 4 firmware-seeded user tables), and user `.wav` wavetable import.
+- **Modulation, Unison & Expression**: adds a **16-slot Modulation Matrix**
+  (`src1 × src2 × depth → dest`), **Mod Env 2 (AHDSR)**, global **LFO 3 & 4**,
+  **Unison (1–8 voices)** with detune & stereo spread, **Voice Modes**
+  (`POLY`, `POLY 2`, `MONO`, `MONO LG`), **Animate 1 & 2**, and MIDI
+  **Velocity / Mod Wheel (CC1) / Aftertouch**.
+- **Studio FX Overhaul**: **Modulated Jon Dattorro Figure-8 Plate/Hall Reverb**
+  (`Small / Medium / Large`, pre-delay, HF/LF damping), **Multi-Tap BBD / 3-Phase
+  Ensemble Chorus**, and **Stereo Ratio Tape Delay** with smooth time slewing.
+- **Exact `.syx` Single Patch Importer**: updated to decode the verified 527-byte
+  Novation Peak/Summit SysEx layout (including split 8-bit parameters, pre/post
+  drive, envelopes, LFO 1–4, FX modes, and all 16 Mod Matrix slots; credit to
+  community reverse-engineering documentation in issue #11).
+
 ## What “1:1” would still require
 
-1. The actual Peak wavetable data (60 tables × 5 columns).
-2. A measured model of the analogue filter, VCA and overdrive stages.
-3. The full 16-slot modulation matrix, two mod envelopes, four LFOs, Vsync,
-   Saw Density, arpeggiator and voice modes.
-4. A preset importer for Peak's proprietary `.syx` program dumps, which
-   Novation does not publicly document byte-for-byte.
+1. Novation's proprietary 60 factory wavetable ROM waveforms (never redistributed
+   here; ReplicantPeak ships original procedural approximations + `.wav` import).
+2. Component-level SPICE/measured circuit captures of the physical OTA filter,
+   VCA, and diode stages from a calibrated hardware unit.
+3. Hardware arpeggiator, alternative microtuning tables, and Summit dual-filter
+   multitimbral mode.
 
-The implementation is intentionally honest about these gaps: the UI, parameter
-ranges and signal topology follow the manual, while the exact analogue transfer
-functions are approximations.
+The implementation stays intentionally honest about these boundaries: the signal
+topology, SysEx mapping, modulation routing, and parameter scaling follow the
+hardware closely, while the analogue transfer curves and factory wavetables are
+original approximations.

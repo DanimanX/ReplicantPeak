@@ -16,8 +16,8 @@ ARM Cortex-M4 microcontroller code via an integrated Unicorn-based hardware
 emulator that drives the authentic 256×64 OLED display panel, voice activity LEDs,
 and parameter states.
 
-- **Status**: v1.0.10, Standalone Synthesizer Application, VST3 & CLAP bundles, persistent firmware link.
-- **Demo Video**: [Cyberpunk / Blade Runner Video Demonstration](assets/cyberpunk_blade_runner_demo.mp4) (46s Full HD).
+- **Status**: v1.2.0 — 2× Oversampled Hybrid DSP, Modulated Dattorro Hall Reverb, 64 Wavetables, 16-Slot Mod Matrix, Standalone / VST3 / CLAP.
+- **Demo Video**: [ReplicantPeak v1.2.0 Photorealistic Audio-Visual Showcase](assets/replicant_peak_v12_demo.mp4) (50s Full HD, 100% live Rust DSP audio) · [v1.0.6 Cyberpunk Demo](assets/cyberpunk_blade_runner_demo.mp4).
 - **License**: MIT for the code. The firmware is not included and not covered by
   that license (see [Firmware](#firmware)).
 
@@ -28,31 +28,44 @@ and parameter states.
     patch metadata, CRT/OLED dot-matrix scanlines, and real-time visualizer.
   - 8 physical Voice Activity LEDs that illuminate dynamically with glowing cyan halos
     and white centers as notes sound.
-  - Dedicated front panel **VOLUME** knob (`-48.0 dB .. +6.0 dB`).
-  - Native **SysEx Preset Import** (`.syx`): load custom patches via drag & drop or the
-    in-display `IMPORT .SYX` button, bundled with the 10 Montfrooij `PeakDist03` presets.
+  - Dedicated front panel **VOLUME** knob (`-36.0 dB .. +6.0 dB`), **2X HQ / 1X ECO**
+    oversampling switch, **Mod Env 1 / 2** switcher, **Unison / Mode / Animate 1 & 2**,
+    and FX mode pills (`2-TAP / 4-TAP / ENSEMBLE`, Delay Ratio, `SMALL / MEDIUM / LARGE` Reverb).
+  - Exact **Novation Peak `.syx` Single Patch Importer** (527-byte dumps): decodes
+    split 8-bit parameters, osc range/coarse/fine, Vsync, Saw Density, pre/post filter
+    drive, Amp/Mod1/Mod2 envelopes, LFO 1–4, FX, FM triangle, and all 16 Mod Matrix slots,
+    bundled with the 11 Montfrooij `PeakDist03` presets.
 - **Active ARM Cortex-M4 Firmware Emulation:**
   - Microcontroller emulation harness running the genuine firmware binary.
   - STM32F4 MMIO virtual peripheral stubs for RCC, PWR, UART, GPIO, SPI, and SysTick.
   - Thread-safe background stepping communicating with the plugin GUI and voice allocator.
-- **Cyberpunk wavetable scope per oscillator.** Each scope is a five-column
-  waterfall drawn as GPU-rasterised egui meshes, with neon gradients, a live
-  interpolated waveform and a phase marker. Drag a scope to sweep SHAPE; drag
-  the wave strip or scroll to change the table.
-- An 8-voice engine (up to 16) with three wavetable oscillators, noise, ring
-  modulation, a resonant state-variable filter with its own envelope, two LFOs
-  and a serial FX chain (distortion, chorus, delay, reverb).
-- **Peak-faithful voice architecture**: AHDSR envelopes with HOLD, per-voice
-  free-running LFOs with FADE and S&H, five-column wavetable SHAPE, LP/BP/HP
-  filters at 12 or 24 dB, Osc 3 audio-rate filter modulation, FM O1>O2 and
-  O2>O3, oscillator Drift/Diverge and a bandwidth-limited noise source.
-- 60 parameters shared by the engine, the host and the panel from a single
-  table, so the ranges cannot drift apart.
-- Firmware gate: without a valid image the plugin is silent and the editor
-  draws the locked panel.
-- Mip-mapped wavetable bank: 8 factory tables plus 4 user tables derived from
-  the SHA-256 of the linked firmware. Each table is a bank of five waveforms,
-  matching Peak's SHAPE model.
+- **Peak v1.2.0 High-Fidelity Hybrid DSP Engine (allocation-free, real-time safe):**
+  - **2× Polyphase Half-Band Oversampling** (`HIIR` IIR decimator) around the entire
+    non-linear voice path (oscillators, Vsync, FM, pre-filter overdrive, OTA filter,
+    post-filter distortion) and global post-VCA distortion.
+  - **Chris Huggett-inspired 12/24 dB OTA Multimode Filter** (`LP`, `BP`, `HP`) with
+    gentle per-stage OTA saturation, resonance bass-drop compensation, self-oscillation,
+    per-voice DC blocking, and all **3 analog distortion stages** (pre-filter overdrive,
+    per-voice post-filter distortion, global post-VCA distortion).
+  - **New Oxford Oscillators**: 3 NCOs per voice with virtual hard-sync (**Vsync**),
+    dedicated **Saw Density & Density Detune**, full **FM triangle** (`1→2`, `2→3`, `3→1`),
+    **Drift** & **Diverge**, ring mod, and bandwidth-limited noise.
+  - **64-Table × 5-Frame Band-Limited Wavetable Bank** (fast radix-2 IFFT): 4 classic
+    NCO waveforms, 56 Peak-inspired procedural wavetables, and 4 firmware-seeded user
+    slots with `.wav` wavetable import (`16/24-bit PCM` and `32-bit float`).
+  - **Modulation & Expressiveness**: **16-slot Modulation Matrix** (`src1 × src2 × depth → dest`),
+    **3 AHDSR Envelopes** (Amp, Filter/Mod Env 1, Mod Env 2), **4 LFOs** (per-voice LFO 1 & 2
+    with FADE/S&H + global LFO 3 & 4), **Unison (1–8 voices)** with detune & stereo spread,
+    **Voice Modes** (`POLY`, `POLY 2`, `MONO`, `MONO LG`), **Animate 1 & 2**, and MIDI
+    **Velocity, Mod Wheel (CC1), Pitch Bend, and Aftertouch**.
+  - **Overhauled Studio FX Chain**: **2× oversampled global distortion**, **Multi-Tap
+    BBD / 3-Phase String Ensemble Chorus**, **Stereo Ratio Tape Delay** (with smooth
+    slewing, ping-pong ratios, LP/HP feedback damping), and a lush **Modulated Jon
+    Dattorro Figure-8 Plate/Hall Reverb** (`Small / Medium / Large`, pre-delay, HF/LF damping).
+- **92 automatable parameters** shared by the engine, VST3/CLAP host wrapper, and panel
+  from a single table, so ranges can never drift apart.
+- **Firmware gate**: without a valid image the plugin is silent and the editor draws
+  the locked panel.
 
 ## Crates
 

@@ -8,11 +8,13 @@ use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
 use nih_plug_egui::EguiState;
-use peak_core::params::{format, ParamSpec, Unit, P};
+use peak_core::params::{format, ModSlot, ParamSpec, Unit, MOD_SLOTS, P};
 use peak_ui::{FirmwareStamp, PANEL_H, PANEL_W};
 
 /// Persisted firmware link: what was validated last time this session ran.
 pub type FirmwareStore = Arc<Mutex<Option<FirmwareStamp>>>;
+/// Persisted 16-slot modulation matrix.
+pub type ModMatrixStore = Arc<Mutex<[ModSlot; MOD_SLOTS]>>;
 
 #[derive(Params)]
 pub struct PeakParams {
@@ -21,6 +23,9 @@ pub struct PeakParams {
 
     #[persist = "firmware"]
     pub firmware: FirmwareStore,
+
+    #[persist = "mod-matrix"]
+    pub mod_matrix: ModMatrixStore,
 
     #[id = "osc1_level"]
     pub osc1_level: FloatParam,
@@ -142,6 +147,70 @@ pub struct PeakParams {
     pub diverge: FloatParam,
     #[id = "noise_tone"]
     pub noise_tone: FloatParam,
+    #[id = "osc1_vsync"]
+    pub osc1_vsync: FloatParam,
+    #[id = "osc2_vsync"]
+    pub osc2_vsync: FloatParam,
+    #[id = "osc3_vsync"]
+    pub osc3_vsync: FloatParam,
+    #[id = "osc1_saw_density"]
+    pub osc1_saw_density: FloatParam,
+    #[id = "osc2_saw_density"]
+    pub osc2_saw_density: FloatParam,
+    #[id = "osc3_saw_density"]
+    pub osc3_saw_density: FloatParam,
+    #[id = "saw_density_detune"]
+    pub saw_density_detune: FloatParam,
+    #[id = "fm31"]
+    pub fm31: FloatParam,
+    #[id = "post_filter_dist"]
+    pub post_filter_dist: FloatParam,
+    #[id = "mod_env2_attack"]
+    pub mod_env2_attack: FloatParam,
+    #[id = "mod_env2_hold"]
+    pub mod_env2_hold: FloatParam,
+    #[id = "mod_env2_decay"]
+    pub mod_env2_decay: FloatParam,
+    #[id = "mod_env2_sustain"]
+    pub mod_env2_sustain: FloatParam,
+    #[id = "mod_env2_release"]
+    pub mod_env2_release: FloatParam,
+    #[id = "amp_vel_sens"]
+    pub amp_vel_sens: FloatParam,
+    #[id = "filter_vel_sens"]
+    pub filter_vel_sens: FloatParam,
+    #[id = "lfo3_rate"]
+    pub lfo3_rate: FloatParam,
+    #[id = "lfo3_shape"]
+    pub lfo3_shape: FloatParam,
+    #[id = "lfo4_rate"]
+    pub lfo4_rate: FloatParam,
+    #[id = "lfo4_shape"]
+    pub lfo4_shape: FloatParam,
+    #[id = "voice_mode"]
+    pub voice_mode: FloatParam,
+    #[id = "unison_voices"]
+    pub unison_voices: FloatParam,
+    #[id = "unison_detune"]
+    pub unison_detune: FloatParam,
+    #[id = "unison_spread"]
+    pub unison_spread: FloatParam,
+    #[id = "animate1"]
+    pub animate1: FloatParam,
+    #[id = "animate2"]
+    pub animate2: FloatParam,
+    #[id = "chorus_type"]
+    pub chorus_type: FloatParam,
+    #[id = "reverb_type"]
+    pub reverb_type: FloatParam,
+    #[id = "reverb_damp"]
+    pub reverb_damp: FloatParam,
+    #[id = "reverb_mod"]
+    pub reverb_mod: FloatParam,
+    #[id = "delay_ratio"]
+    pub delay_ratio: FloatParam,
+    #[id = "oversample"]
+    pub oversample: FloatParam,
 }
 
 impl Default for PeakParams {
@@ -149,6 +218,7 @@ impl Default for PeakParams {
         Self {
             editor_state: EguiState::from_size(PANEL_W as u32, PANEL_H as u32),
             firmware: Arc::new(Mutex::new(None)),
+            mod_matrix: Arc::new(Mutex::new([ModSlot::default(); MOD_SLOTS])),
             osc1_level: make_param(P::Osc1Level),
             osc1_shape: make_param(P::Osc1Shape),
             osc1_tune: make_param(P::Osc1Tune),
@@ -209,6 +279,38 @@ impl Default for PeakParams {
             drift: make_param(P::Drift),
             diverge: make_param(P::Diverge),
             noise_tone: make_param(P::NoiseTone),
+            osc1_vsync: make_param(P::Osc1Vsync),
+            osc2_vsync: make_param(P::Osc2Vsync),
+            osc3_vsync: make_param(P::Osc3Vsync),
+            osc1_saw_density: make_param(P::Osc1SawDensity),
+            osc2_saw_density: make_param(P::Osc2SawDensity),
+            osc3_saw_density: make_param(P::Osc3SawDensity),
+            saw_density_detune: make_param(P::SawDensityDetune),
+            fm31: make_param(P::Fm31),
+            post_filter_dist: make_param(P::PostFilterDist),
+            mod_env2_attack: make_param(P::ModEnv2Attack),
+            mod_env2_hold: make_param(P::ModEnv2Hold),
+            mod_env2_decay: make_param(P::ModEnv2Decay),
+            mod_env2_sustain: make_param(P::ModEnv2Sustain),
+            mod_env2_release: make_param(P::ModEnv2Release),
+            amp_vel_sens: make_param(P::AmpVelSens),
+            filter_vel_sens: make_param(P::FilterVelSens),
+            lfo3_rate: make_param(P::Lfo3Rate),
+            lfo3_shape: make_param(P::Lfo3Shape),
+            lfo4_rate: make_param(P::Lfo4Rate),
+            lfo4_shape: make_param(P::Lfo4Shape),
+            voice_mode: make_param(P::VoiceMode),
+            unison_voices: make_param(P::UnisonVoices),
+            unison_detune: make_param(P::UnisonDetune),
+            unison_spread: make_param(P::UnisonSpread),
+            animate1: make_param(P::Animate1),
+            animate2: make_param(P::Animate2),
+            chorus_type: make_param(P::ChorusType),
+            reverb_type: make_param(P::ReverbType),
+            reverb_damp: make_param(P::ReverbDamp),
+            reverb_mod: make_param(P::ReverbMod),
+            delay_ratio: make_param(P::DelayRatio),
+            oversample: make_param(P::Oversample),
         }
     }
 }
@@ -276,6 +378,38 @@ impl PeakParams {
             P::Drift => &self.drift,
             P::Diverge => &self.diverge,
             P::NoiseTone => &self.noise_tone,
+            P::Osc1Vsync => &self.osc1_vsync,
+            P::Osc2Vsync => &self.osc2_vsync,
+            P::Osc3Vsync => &self.osc3_vsync,
+            P::Osc1SawDensity => &self.osc1_saw_density,
+            P::Osc2SawDensity => &self.osc2_saw_density,
+            P::Osc3SawDensity => &self.osc3_saw_density,
+            P::SawDensityDetune => &self.saw_density_detune,
+            P::Fm31 => &self.fm31,
+            P::PostFilterDist => &self.post_filter_dist,
+            P::ModEnv2Attack => &self.mod_env2_attack,
+            P::ModEnv2Hold => &self.mod_env2_hold,
+            P::ModEnv2Decay => &self.mod_env2_decay,
+            P::ModEnv2Sustain => &self.mod_env2_sustain,
+            P::ModEnv2Release => &self.mod_env2_release,
+            P::AmpVelSens => &self.amp_vel_sens,
+            P::FilterVelSens => &self.filter_vel_sens,
+            P::Lfo3Rate => &self.lfo3_rate,
+            P::Lfo3Shape => &self.lfo3_shape,
+            P::Lfo4Rate => &self.lfo4_rate,
+            P::Lfo4Shape => &self.lfo4_shape,
+            P::VoiceMode => &self.voice_mode,
+            P::UnisonVoices => &self.unison_voices,
+            P::UnisonDetune => &self.unison_detune,
+            P::UnisonSpread => &self.unison_spread,
+            P::Animate1 => &self.animate1,
+            P::Animate2 => &self.animate2,
+            P::ChorusType => &self.chorus_type,
+            P::ReverbType => &self.reverb_type,
+            P::ReverbDamp => &self.reverb_damp,
+            P::ReverbMod => &self.reverb_mod,
+            P::DelayRatio => &self.delay_ratio,
+            P::Oversample => &self.oversample,
         }
     }
 
@@ -284,6 +418,9 @@ impl PeakParams {
     pub fn write_into(&self, patch: &mut peak_core::Patch) {
         for p in P::ALL {
             patch.set(p, self.float(p).value());
+        }
+        if let Ok(guard) = self.mod_matrix.try_lock() {
+            patch.mod_matrix = *guard;
         }
     }
 
@@ -323,18 +460,23 @@ fn param_name(p: P) -> String {
         id if id.starts_with("osc2_") => "OSC 2",
         id if id.starts_with("osc3_") => "OSC 3",
         "noise_level" | "ring_level" | "noise_tone" => "MIXER",
-        "cutoff" | "reso" | "drive" | "filter_env" | "keytrack" | "filter_type" => "FILTER",
+        "cutoff" | "reso" | "drive" | "post_filter_dist" | "filter_env" | "keytrack"
+        | "filter_type" => "FILTER",
         id if id.starts_with("amp_") => "AMP ENV",
-        "filter_attack" | "filter_decay" | "filter_sustain" | "filter_release" | "filter_hold" => {
-            "FILTER ENV"
-        }
+        "filter_attack" | "filter_decay" | "filter_sustain" | "filter_release" | "filter_hold"
+        | "filter_vel_sens" => "FILTER ENV",
+        id if id.starts_with("mod_env2_") => "MOD ENV 2",
         id if id.starts_with("lfo1_") => "LFO 1",
         id if id.starts_with("lfo2_") => "LFO 2",
+        id if id.starts_with("lfo3_") => "LFO 3",
+        id if id.starts_with("lfo4_") => "LFO 4",
         id if id.starts_with("delay_") => "DELAY",
         id if id.starts_with("reverb_") => "REVERB",
-        "dist" | "chorus" => "FX",
-        "glide" | "polyphony" | "bend_range" | "drift" | "diverge" => "VOICE",
-        "fm12" | "fm23" => "OSC FM",
+        "dist" | "chorus" | "chorus_type" => "FX",
+        "glide" | "polyphony" | "bend_range" | "drift" | "diverge" | "voice_mode"
+        | "unison_voices" | "unison_detune" | "unison_spread" | "animate1" | "animate2"
+        | "oversample" => "VOICE",
+        "fm12" | "fm23" | "fm31" | "saw_density_detune" => "OSC",
         _ => "MASTER",
     };
     format!("{prefix} {}", spec.label)
