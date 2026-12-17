@@ -16,7 +16,7 @@ ARM Cortex-M4 microcontroller code via an integrated Unicorn-based hardware
 emulator that drives the authentic 256×64 OLED display panel, voice activity LEDs,
 and parameter states.
 
-- **Status**: v1.0.9, Standalone Synthesizer Application, VST3 & CLAP bundles, persistent firmware link.
+- **Status**: v1.0.10, Standalone Synthesizer Application, VST3 & CLAP bundles, persistent firmware link.
 - **Demo Video**: [Cyberpunk / Blade Runner Video Demonstration](assets/cyberpunk_blade_runner_demo.mp4) (46s Full HD).
 - **License**: MIT for the code. The firmware is not included and not covered by
   that license (see [Firmware](#firmware)).
@@ -192,11 +192,11 @@ cargo xtask bundle peak-plugin --release
 ```
 
 The standalone executable accepts CLI arguments to configure audio/MIDI backends (`--help`):
-- `-b, --backend <auto|jack|alsa|dummy>`
-- `-r, --sample-rate <48000>`
+- `-b, --backend <BACKEND>` (`auto`, `jack`, `alsa` on Linux; `coreaudio` on macOS; `wasapi` on Windows; `dummy`)
+- `-r, --sample-rate <48000>` (on Windows, defaults to the output device's current WASAPI rate)
 - `-p, --period-size <512>`
-- `--input-device <DEVICE>` / `--output-device <DEVICE>`
-- `--midi-input <DEVICE>`
+- `--input-device <DEVICE>` / `--output-device <DEVICE>` (pass `""` to list available devices)
+- `--midi-input <DEVICE>` (pass `""` to list available MIDI input devices, e.g. `./ReplicantPeak --midi-input ""`)
 - `--connect-jack-inputs <PORTS>` / `--connect-jack-midi-input <PORT>`
 
 ## The firmware gate

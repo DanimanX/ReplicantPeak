@@ -3,6 +3,17 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.0.10] — 2026-12-17
+
+### Fixed
+
+- **VST3: presets and parameter edits (such as oscillator waveforms) ignored while host suspends processing** ([#3](https://github.com/DanimanX/ReplicantPeak/issues/3), [#4](https://github.com/DanimanX/ReplicantPeak/issues/4)). Hosts like Cubase (auto-suspend on silence) and REAPER (bypass) can stop calling `process()` without calling `setProcessing(false)`, leaving `nih_plug`'s `is_processing` flag stuck `true` so GUI edits and preset parameter updates were skipped waiting for an echo in `process()`. `vendor/nih-plug`'s VST3 wrapper now tracks the timestamp of the last audio `process()` call (`is_actively_processing()`, 250 ms window) and applies parameter/state edits immediately when processing is suspended (still calling `perform_edit` to notify the host).
+- **UI: clicking the oscillator waveform label cycles to the next waveform** ([#4](https://github.com/DanimanX/ReplicantPeak/issues/4)). Clicking the center of `wave_strip` in `crates/peak-ui/src/panel.rs` now advances to the next wavetable in addition to the `<`/`>` arrows, dragging, and scroll wheel.
+
+### Changed
+
+- **Documentation**: expanded the standalone CLI reference in `README.md` with `--midi-input ""` (to list available MIDI devices) and macOS/Windows backend names (related to [#2](https://github.com/DanimanX/ReplicantPeak/issues/2)).
+
 ## [1.0.9] — 2026-12-17
 
 ### Fixed

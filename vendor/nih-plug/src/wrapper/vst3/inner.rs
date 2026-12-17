@@ -3,9 +3,9 @@ use crossbeam::atomic::AtomicCell;
 use crossbeam::channel::{self, SendTimeoutError};
 use parking_lot::{Mutex, RwLock};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use vst3_sys::base::{kInvalidArgument, kResultOk, tresult};
 use vst3_sys::vst::{IComponentHandler, RestartFlags};
 
@@ -63,6 +63,13 @@ pub(crate) struct WrapperInner<P: Vst3Plugin> {
     /// Whether the plugin is currently processing audio. In other words, the last state
     /// `IAudioProcessor::setActive()` has been called with.
     pub is_processing: AtomicBool,
+    // ReplicantPeak patch: track when `process()` last ran so hosts that suspend
+    // VST3 processing without calling `setProcessing(false)` (e.g. Cubase
+    // auto-suspend, REAPER bypass) do not drop GUI parameter edits or preset loads.
+    created_at: Instant,
+    /// `0` until `process()` runs after `setProcessing(true)`; otherwise
+    /// `created_at.elapsed().as_millis() + 1`.
+    pub last_process_ms: AtomicU64,
     /// The current audio IO layout. Modified through `IAudioProcessor::setBusArrangements()` after
     /// matching the proposed bus arrangement to one of the supported ones. The plugin's first audio
     /// IO layout is chosen as the default. Because of the way VST3 works it's not possible to
@@ -288,6 +295,8 @@ impl<P: Vst3Plugin> WrapperInner<P> {
             event_loop: AtomicRefCell::new(None),
 
             is_processing: AtomicBool::new(false),
+            created_at: Instant::now(),
+            last_process_ms: AtomicU64::new(0),
             // Some hosts, like the current version of Bitwig and Ardour at the time of writing,
             // will try using the plugin's default not yet initialized bus arrangement. Because of
             // that, we'll always initialize this configuration even before the host requests a
@@ -430,6 +439,27 @@ impl<P: Vst3Plugin> WrapperInner<P> {
             .map(|s| s.as_str())
     }
 
+    // ReplicantPeak patch: record that the host is actively invoking `process()`.
+    #[inline]
+    pub fn mark_processed(&self) {
+        let now = (self.created_at.elapsed().as_millis() as u64).saturating_add(1);
+        self.last_process_ms.store(now, Ordering::Relaxed);
+    }
+
+    // ReplicantPeak patch: returns true only when `setProcessing(true)` is active
+    // AND an audio `process()` call happened recently (within 250 ms).
+    pub fn is_actively_processing(&self) -> bool {
+        if !self.is_processing.load(Ordering::SeqCst) {
+            return false;
+        }
+        let last = self.last_process_ms.load(Ordering::Relaxed);
+        if last == 0 {
+            return false;
+        }
+        let now = (self.created_at.elapsed().as_millis() as u64).saturating_add(1);
+        now.saturating_sub(last) <= 250
+    }
+
     /// Convenience function for setting a value for a parameter as triggered by a VST3 parameter
     /// update. The same rate is for updating parameter smoothing.
     ///
@@ -480,7 +510,7 @@ impl<P: Vst3Plugin> WrapperInner<P> {
         // Use a loop and timeouts to handle the super rare edge case when this function gets called
         // between a process call and the host disabling the plugin
         loop {
-            if self.is_processing.load(Ordering::SeqCst) {
+            if self.is_actively_processing() {
                 // If the plugin is currently processing audio, then we'll perform the restore
                 // operation at the end of the audio call. This involves sending the state to the
                 // audio thread, having the audio thread handle the state restore at the very end of

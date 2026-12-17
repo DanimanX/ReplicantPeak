@@ -668,7 +668,9 @@ impl<P: Vst3Plugin> IEditController for Wrapper<P> {
     unsafe fn set_param_normalized(&self, id: u32, value: f64) -> tresult {
         // If the plugin is currently processing audio, then this parameter change will also be sent
         // to the process function
-        if self.inner.is_processing.load(Ordering::SeqCst) {
+        // ReplicantPeak patch: check `is_actively_processing()` so suspended hosts
+        // (e.g. Cubase auto-suspend, REAPER bypass) still apply parameter updates.
+        if self.inner.is_actively_processing() {
             return kResultOk;
         }
 
@@ -900,6 +902,7 @@ impl<P: Vst3Plugin> IAudioProcessor for Wrapper<P> {
 
         // Always reset the processing status when the plugin gets activated or deactivated
         self.inner.last_process_status.store(ProcessStatus::Normal);
+        self.inner.last_process_ms.store(0, Ordering::Relaxed);
         self.inner.is_processing.store(state, Ordering::SeqCst);
 
         // This function is also used to reset buffers on the plugin, so we should do the same
@@ -970,6 +973,9 @@ impl<P: Vst3Plugin> IAudioProcessor for Wrapper<P> {
                 && (has_main_output || !current_audio_io_layout.aux_output_ports.is_empty())
             {
                 is_param_flush = true;
+            }
+            if !is_param_flush {
+                self.inner.mark_processed();
             }
 
             // If `P::SAMPLE_ACCURATE_AUTOMATION` is set, then we'll split up the audio buffer into

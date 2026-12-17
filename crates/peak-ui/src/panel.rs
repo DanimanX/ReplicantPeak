@@ -553,7 +553,7 @@ fn wave_strip(ui: &mut Ui, host: &mut dyn PanelHost, rect: Rect, param: P, accen
     if prev.clicked() {
         target = Some((value + count - 1) % count);
     }
-    if next.clicked() {
+    if next.clicked() || scrub.clicked() {
         target = Some((value + 1) % count);
     }
     if scrub.dragged() {

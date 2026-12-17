@@ -1,7 +1,6 @@
 use atomic_refcell::AtomicRefMut;
 use std::cell::Cell;
 use std::collections::VecDeque;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use vst3_sys::vst::IComponentHandler;
 
@@ -168,7 +167,10 @@ impl<P: Vst3Plugin> GuiContext for WrapperGuiContext<P> {
                     // FIXME: So this doesn't work for REAPER, because they just silently stop
                     //        processing audio when you bypass the plugin. Great. We can add a time
                     //        based heuristic to work around this in the meantime.
-                    if !self.inner.is_processing.load(Ordering::SeqCst) {
+                    // ReplicantPeak patch: also update immediately when the host has
+                    // suspended `process()` without calling `setProcessing(false)`
+                    // (e.g. Cubase auto-suspend, REAPER bypass).
+                    if !self.inner.is_actively_processing() {
                         self.inner.set_normalized_value_by_hash(
                             *hash,
                             normalized,
