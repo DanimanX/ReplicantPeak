@@ -886,11 +886,12 @@ fn main() {
     });
 
     println!("Rendering Track 3: Unison 4x Replicant Lead (Ensemble + Dattorro Hall)...");
-    let (lead_l, lead_r, v_lead) = render_track(&bank, &replicant_lead_patch(), lead_ev, |sec, p| {
-        let a = eval_auto(sec);
-        p.set(P::Chorus, a.chorus);
-        p.set(P::ReverbMix, a.reverb);
-    });
+    let (lead_l, lead_r, v_lead) =
+        render_track(&bank, &replicant_lead_patch(), lead_ev, |sec, p| {
+            let a = eval_auto(sec);
+            p.set(P::Chorus, a.chorus);
+            p.set(P::ReverbMix, a.reverb);
+        });
 
     println!("Rendering Track 4: Genuine TnT Sadtouch (.syx) Dark Pad...");
     let (pad_l, pad_r, v_pad) = render_track(&bank, &sadtouch, pad_ev, |sec, p| {
