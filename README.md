@@ -3,6 +3,8 @@
 [![CI](https://github.com/DanimanX/ReplicantPeak/actions/workflows/ci.yml/badge.svg)](https://github.com/DanimanX/ReplicantPeak/actions/workflows/ci.yml)
 [![Release](https://github.com/DanimanX/ReplicantPeak/actions/workflows/release.yml/badge.svg)](https://github.com/DanimanX/ReplicantPeak/actions/workflows/release.yml)
 
+By **DanimanX** — [GitHub](https://github.com/DanimanX) · [X (Twitter)](https://x.com/DanimanX) · [danimanx.org](https://danimanx.org)
+
 ![ReplicantPeak panel](assets/panel.png)
 
 A three-oscillator wavetable synthesizer inspired by the Novation Peak, written
@@ -297,12 +299,6 @@ Catalogue queried on 2026-10-23 against `components.novationmusic.com`
 their respective owners; this project is neither affiliated with nor endorsed by
 them. The name and the panel layout are a tribute, not a replica of the
 hardware.
-
-## Author
-
-- **GitHub**: [@DanimanX](https://github.com/DanimanX)
-- **X (Twitter)**: [@DanimanX](https://x.com/DanimanX)
-- **Website**: [danimanx.org](https://danimanx.org)
 
 ## License
 
