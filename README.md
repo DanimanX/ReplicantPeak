@@ -14,7 +14,7 @@ ARM Cortex-M4 microcontroller code via an integrated Unicorn-based hardware
 emulator that drives the authentic 256×64 OLED display panel, voice activity LEDs,
 and parameter states.
 
-- **Status**: v1.0.8, Standalone Synthesizer Application, VST3 & CLAP bundles, persistent firmware link.
+- **Status**: v1.0.9, Standalone Synthesizer Application, VST3 & CLAP bundles, persistent firmware link.
 - **Demo Video**: [Cyberpunk / Blade Runner Video Demonstration](assets/cyberpunk_blade_runner_demo.mp4) (46s Full HD).
 - **License**: MIT for the code. The firmware is not included and not covered by
   that license (see [Firmware](#firmware)).
