@@ -298,6 +298,12 @@ their respective owners; this project is neither affiliated with nor endorsed by
 them. The name and the panel layout are a tribute, not a replica of the
 hardware.
 
+## Author
+
+- **GitHub**: [@DanimanX](https://github.com/DanimanX)
+- **X (Twitter)**: [@DanimanX](https://x.com/DanimanX)
+- **Website**: [danimanx.org](https://danimanx.org)
+
 ## License
 
 MIT for the code; see [LICENSE](LICENSE). Downloaded firmware falls outside that
