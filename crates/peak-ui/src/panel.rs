@@ -224,6 +224,133 @@ fn header(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, rect: R
         DIM,
     );
 
+    // Standalone-only MIDI input device picker pill next to Oversampling.
+    if host.midi_selector_supported() {
+        let midi_rect = Rect::from_min_size(
+            pos2(rect.right() - 796.0, rect.center().y - 11.0),
+            vec2(164.0, 22.0),
+        );
+        let current = host.current_midi_input();
+        let label = match &current {
+            Some(name) => {
+                let short: String = name.chars().take(15).collect();
+                if name.chars().count() > 15 {
+                    format!("MIDI: {short}..")
+                } else {
+                    format!("MIDI: {short}")
+                }
+            }
+            None => "MIDI IN: NONE".to_string(),
+        };
+        let accent = if current.is_some() { CYAN } else { AMBER };
+        if widgets::neon_button(ui, midi_rect, &label, accent, state.midi_menu_open).clicked() {
+            state.midi_menu_open = !state.midi_menu_open;
+            if state.midi_menu_open {
+                state.midi_ports = host.list_midi_inputs();
+                state.midi_error = None;
+            }
+        }
+
+        if state.midi_menu_open {
+            let popup_pos = pos2(midi_rect.left(), midi_rect.bottom() + 4.0);
+            egui::Area::new(Id::new("standalone_midi_picker"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(popup_pos)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::NONE
+                        .fill(PANEL)
+                        .stroke(Stroke::new(1.0_f32, CYAN))
+                        .corner_radius(egui::CornerRadius::same(2))
+                        .inner_margin(egui::Margin::same(8))
+                        .show(ui, |ui| {
+                            ui.set_min_width(230.0);
+                            ui.label(
+                                egui::RichText::new("MIDI INPUT DEVICE")
+                                    .font(FontId::monospace(9.0))
+                                    .color(CYAN),
+                            );
+                            ui.add_space(4.0);
+
+                            let is_none = current.is_none();
+                            if ui
+                                .selectable_label(
+                                    is_none,
+                                    egui::RichText::new("None (Disconnected)")
+                                        .font(FontId::monospace(10.0))
+                                        .color(if is_none { AMBER } else { TEXT }),
+                                )
+                                .clicked()
+                            {
+                                state.midi_error = host.select_midi_input(None).err();
+                                state.midi_menu_open = false;
+                            }
+
+                            if state.midi_ports.is_empty() {
+                                ui.label(
+                                    egui::RichText::new("(No MIDI inputs detected)")
+                                        .font(FontId::monospace(9.5))
+                                        .color(DIM),
+                                );
+                            } else {
+                                let ports = state.midi_ports.clone();
+                                for port in ports {
+                                    let active = current.as_deref() == Some(port.as_str());
+                                    if ui
+                                        .selectable_label(
+                                            active,
+                                            egui::RichText::new(&port)
+                                                .font(FontId::monospace(10.0))
+                                                .color(if active { LIME } else { TEXT }),
+                                        )
+                                        .clicked()
+                                    {
+                                        state.midi_error =
+                                            host.select_midi_input(Some(&port)).err();
+                                        if state.midi_error.is_none() {
+                                            state.midi_menu_open = false;
+                                        }
+                                    }
+                                }
+                            }
+
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                if ui
+                                    .button(
+                                        egui::RichText::new("Refresh")
+                                            .font(FontId::monospace(9.5))
+                                            .color(CYAN),
+                                    )
+                                    .clicked()
+                                {
+                                    state.midi_ports = host.list_midi_inputs();
+                                    state.midi_error = None;
+                                }
+                                if ui
+                                    .button(
+                                        egui::RichText::new("Close")
+                                            .font(FontId::monospace(9.5))
+                                            .color(DIM),
+                                    )
+                                    .clicked()
+                                {
+                                    state.midi_menu_open = false;
+                                }
+                            });
+
+                            if let Some(err) = &state.midi_error {
+                                ui.add_space(4.0);
+                                ui.label(
+                                    egui::RichText::new(err)
+                                        .font(FontId::monospace(9.0))
+                                        .color(RED),
+                                );
+                            }
+                        });
+                });
+        }
+    }
+
     // Oversampling HQ toggle pill next to the firmware chip.
     let os_rect = Rect::from_min_size(
         pos2(rect.right() - 624.0, rect.center().y - 11.0),

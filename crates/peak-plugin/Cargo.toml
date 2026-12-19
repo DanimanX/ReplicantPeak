@@ -18,6 +18,7 @@ peak-emulator = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 crossbeam = "0.8"
+midir = "0.9"
 
 # Standalone only: read the output device's current sample rate on Windows
 # (see src/standalone.rs). Same version as NIH-plug's own cpal dependency.

@@ -130,6 +130,26 @@ pub trait PanelHost {
     fn import_syx(&mut self, _data: &[u8]) -> Result<String, String> {
         Err("this host cannot import .syx presets".to_string())
     }
+
+    /// True when running in standalone mode where the user can pick a MIDI input device.
+    fn midi_selector_supported(&self) -> bool {
+        false
+    }
+
+    /// Currently connected standalone MIDI input port name, if any.
+    fn current_midi_input(&self) -> Option<String> {
+        None
+    }
+
+    /// Live list of available OS MIDI input port names.
+    fn list_midi_inputs(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Switch the active standalone MIDI input port (`None` disconnects).
+    fn select_midi_input(&mut self, _name: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// UI-only state: text field contents, which knob is being dragged, drag & drop
@@ -149,6 +169,9 @@ pub struct PanelState {
     pub syx_path_input: String,
     /// 0 = Filter / Mod Env 1, 1 = Mod Env 2.
     pub mod_env_tab: usize,
+    pub midi_menu_open: bool,
+    pub midi_ports: Vec<String>,
+    pub midi_error: Option<String>,
 }
 
 impl PanelState {

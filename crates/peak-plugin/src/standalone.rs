@@ -1,4 +1,4 @@
-//! Start-up arguments for the standalone application.
+//! Start-up arguments and live MIDI input selector for the standalone application.
 //!
 //! NIH-plug's standalone wrapper defaults to `--sample-rate 48000`. On Windows,
 //! WASAPI in shared mode only accepts the rate the output device is currently
@@ -11,10 +11,29 @@
 //! it is running at and pass that on. An explicit `-r`/`--sample-rate` always
 //! wins.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+use crossbeam::channel::{bounded, Receiver, Sender};
+use peak_core::Event;
+
+static STANDALONE_ACTIVE: AtomicBool = AtomicBool::new(false);
+static CLI_MIDI_SET: AtomicBool = AtomicBool::new(false);
+
+/// True when the process was launched through the standalone entry point.
+pub fn is_standalone() -> bool {
+    STANDALONE_ACTIVE.load(Ordering::Relaxed)
+}
+
 /// The process arguments, with `--sample-rate <device rate>` appended when the
 /// user gave no sample rate and the output device's rate can be determined.
 pub fn args() -> Vec<String> {
+    STANDALONE_ACTIVE.store(true, Ordering::Relaxed);
     let mut args: Vec<String> = std::env::args().collect();
+    let options = args.get(1..).unwrap_or_default();
+    if option_value(options, "", "--midi-input").is_some() {
+        CLI_MIDI_SET.store(true, Ordering::Relaxed);
+    }
     if let Some(rate) = device_sample_rate(&args) {
         eprintln!(
             "Using the output device's current sample rate of {rate} Hz \
@@ -24,6 +43,143 @@ pub fn args() -> Vec<String> {
         args.push(rate.to_string());
     }
     args
+}
+
+/// Manages a live `midir` input connection in standalone mode, pushing parsed
+/// MIDI events into a lock-free bounded channel drained by the audio thread.
+pub struct StandaloneMidi {
+    tx: Sender<Event>,
+    conn: Mutex<Option<midir::MidiInputConnection<()>>>,
+    current: Mutex<Option<String>>,
+}
+
+impl StandaloneMidi {
+    /// Create a standalone MIDI manager and its lock-free audio-thread receiver.
+    /// If no `--midi-input` CLI flag was passed, automatically connects to the
+    /// first available OS MIDI input port (if any).
+    pub fn new() -> (Self, Receiver<Event>) {
+        let (tx, rx) = bounded(1024);
+        let mgr = Self {
+            tx,
+            conn: Mutex::new(None),
+            current: Mutex::new(None),
+        };
+        if !CLI_MIDI_SET.load(Ordering::Relaxed) {
+            if let Some(first) = mgr.list_ports().into_iter().next() {
+                let _ = mgr.select_port(Some(&first));
+            }
+        }
+        (mgr, rx)
+    }
+
+    /// Currently connected MIDI input port name, or `None`.
+    pub fn current_port(&self) -> Option<String> {
+        self.current.lock().ok().and_then(|g| g.clone())
+    }
+
+    /// Enumerate currently available OS MIDI input ports.
+    pub fn list_ports(&self) -> Vec<String> {
+        let Ok(midi_in) = midir::MidiInput::new("ReplicantPeak-List") else {
+            return Vec::new();
+        };
+        midi_in
+            .ports()
+            .iter()
+            .filter_map(|p| midi_in.port_name(p).ok())
+            .collect()
+    }
+
+    /// Switch the active MIDI input port on the GUI thread (`None` disconnects).
+    pub fn select_port(&self, name: Option<&str>) -> Result<(), String> {
+        // Drop any previous connection before opening the new one.
+        if let Ok(mut guard) = self.conn.lock() {
+            *guard = None;
+        }
+        if let Ok(mut cur) = self.current.lock() {
+            *cur = None;
+        }
+
+        let Some(target) = name else {
+            let _ = self.tx.try_send(Event::AllNotesOff);
+            return Ok(());
+        };
+
+        let midi_in = midir::MidiInput::new("ReplicantPeak-MIDI")
+            .map_err(|e| format!("MIDI init failed: {e}"))?;
+        let port = midi_in
+            .ports()
+            .into_iter()
+            .find(|p| midi_in.port_name(p).as_deref() == Ok(target))
+            .ok_or_else(|| format!("MIDI port not found: {target}"))?;
+
+        let tx = self.tx.clone();
+        let conn = midi_in
+            .connect(
+                &port,
+                "replicant-peak-in",
+                move |_stamp, msg, _| {
+                    if let Some(ev) = parse_midi_bytes(msg) {
+                        let _ = tx.try_send(ev);
+                    }
+                },
+                (),
+            )
+            .map_err(|e| format!("Failed to open '{target}': {e}"))?;
+
+        if let Ok(mut guard) = self.conn.lock() {
+            *guard = Some(conn);
+        }
+        if let Ok(mut cur) = self.current.lock() {
+            *cur = Some(target.to_string());
+        }
+        Ok(())
+    }
+}
+
+/// Convert raw MIDI 1.0 channel message bytes into a `peak_core::Event`.
+pub fn parse_midi_bytes(msg: &[u8]) -> Option<Event> {
+    let status = *msg.first()? & 0xF0;
+    match status {
+        0x80 if msg.len() >= 3 => Some(Event::NoteOff {
+            note: msg[1] & 0x7F,
+        }),
+        0x90 if msg.len() >= 3 => {
+            let note = msg[1] & 0x7F;
+            let vel = msg[2] & 0x7F;
+            if vel == 0 {
+                Some(Event::NoteOff { note })
+            } else {
+                Some(Event::NoteOn {
+                    note,
+                    velocity: vel as f32 / 127.0,
+                })
+            }
+        }
+        0xB0 if msg.len() >= 3 => {
+            let cc = msg[1] & 0x7F;
+            let val = msg[2] & 0x7F;
+            match cc {
+                1 => Some(Event::ModWheel {
+                    value: val as f32 / 127.0,
+                }),
+                120 | 123 => Some(Event::AllNotesOff),
+                _ => None,
+            }
+        }
+        0xD0 if msg.len() >= 2 => Some(Event::Aftertouch {
+            value: (msg[1] & 0x7F) as f32 / 127.0,
+        }),
+        0xE0 if msg.len() >= 3 => {
+            let lsb = (msg[1] & 0x7F) as u16;
+            let msb = (msg[2] & 0x7F) as u16;
+            let raw = ((msb << 7) | lsb) as f32;
+            let bipolar = (raw / 8192.0) - 1.0;
+            Some(Event::PitchBend {
+                normalized: bipolar.clamp(-1.0, 1.0),
+            })
+        }
+        _ => None,
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -85,7 +241,36 @@ fn option_value(options: &[String], short: &str, long: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::option_value;
+    use super::{option_value, parse_midi_bytes};
+    use peak_core::Event;
+
+    #[test]
+    fn parses_core_midi_messages() {
+        assert!(matches!(
+            parse_midi_bytes(&[0x90, 60, 127]),
+            Some(Event::NoteOn { note: 60, velocity }) if (velocity - 1.0).abs() < 1e-4
+        ));
+        assert!(matches!(
+            parse_midi_bytes(&[0x90, 60, 0]),
+            Some(Event::NoteOff { note: 60 })
+        ));
+        assert!(matches!(
+            parse_midi_bytes(&[0x80, 64, 0]),
+            Some(Event::NoteOff { note: 64 })
+        ));
+        assert!(matches!(
+            parse_midi_bytes(&[0xB0, 1, 127]),
+            Some(Event::ModWheel { value }) if (value - 1.0).abs() < 1e-4
+        ));
+        assert!(matches!(
+            parse_midi_bytes(&[0xB0, 123, 0]),
+            Some(Event::AllNotesOff)
+        ));
+        assert!(matches!(
+            parse_midi_bytes(&[0xE0, 0x00, 0x40]),
+            Some(Event::PitchBend { normalized }) if normalized.abs() < 1e-4
+        ));
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

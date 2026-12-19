@@ -39,10 +39,11 @@ struct Shared {
     active: AtomicUsize,
     emulator: Mutex<Option<peak_emulator::Emulator>>,
     emulator_cycles: AtomicUsize,
+    standalone_midi: Option<standalone::StandaloneMidi>,
 }
 
 impl Shared {
-    fn new() -> Self {
+    fn new(standalone_midi: Option<standalone::StandaloneMidi>) -> Self {
         Self {
             status: Mutex::new(LinkStatus::Idle),
             bank: Mutex::new(None),
@@ -52,6 +53,7 @@ impl Shared {
             active: AtomicUsize::new(0),
             emulator: Mutex::new(None),
             emulator_cycles: AtomicUsize::new(0),
+            standalone_midi,
         }
     }
 
@@ -93,6 +95,8 @@ pub struct ReplicantPeak {
     shared: Arc<Shared>,
     link_tx: Sender<LinkedFirmware>,
     link_rx: Receiver<LinkedFirmware>,
+    /// Lock-free MIDI receiver used only in standalone mode for the in-app GUI MIDI picker.
+    midi_rx: Option<Receiver<Event>>,
     /// Reused every block so `process()` never allocates a patch.
     patch: Patch,
     /// Scratch channel for hosts that hand us mono.
@@ -105,12 +109,19 @@ pub struct ReplicantPeak {
 impl Default for ReplicantPeak {
     fn default() -> Self {
         let (link_tx, link_rx) = bounded(4);
+        let (standalone_midi, midi_rx) = if standalone::is_standalone() {
+            let (mgr, rx) = standalone::StandaloneMidi::new();
+            (Some(mgr), Some(rx))
+        } else {
+            (None, None)
+        };
         Self {
             params: Arc::new(PeakParams::default()),
             engine: Engine::new(48_000.0),
-            shared: Arc::new(Shared::new()),
+            shared: Arc::new(Shared::new(standalone_midi)),
             link_tx,
             link_rx,
+            midi_rx,
             patch: Patch::default(),
             mono_scratch: Vec::new(),
             relinked_path: None,
@@ -493,6 +504,32 @@ impl PanelHost for EditorHost<'_> {
         self.select_preset(index);
         Ok(name)
     }
+
+    fn midi_selector_supported(&self) -> bool {
+        self.shared.standalone_midi.is_some()
+    }
+
+    fn current_midi_input(&self) -> Option<String> {
+        self.shared
+            .standalone_midi
+            .as_ref()
+            .and_then(|m| m.current_port())
+    }
+
+    fn list_midi_inputs(&self) -> Vec<String> {
+        self.shared
+            .standalone_midi
+            .as_ref()
+            .map(|m| m.list_ports())
+            .unwrap_or_default()
+    }
+
+    fn select_midi_input(&mut self, name: Option<&str>) -> Result<(), String> {
+        match self.shared.standalone_midi.as_ref() {
+            Some(mgr) => mgr.select_port(name),
+            None => Ok(()),
+        }
+    }
 }
 
 /// Editor-local state. The panel keeps its own scratch state; this mirrors the
@@ -609,6 +646,17 @@ impl Plugin for ReplicantPeak {
                 if count < events.len() {
                     events[count] = event;
                     count += 1;
+                }
+            }
+        }
+        if let Some(rx) = self.midi_rx.as_ref() {
+            while count < events.len() {
+                match rx.try_recv() {
+                    Ok(event) => {
+                        events[count] = event;
+                        count += 1;
+                    }
+                    Err(_) => break,
                 }
             }
         }
@@ -891,7 +939,7 @@ mod tests {
     /// reads names and the current slot from exactly these.
     #[test]
     fn preset_bank_is_available_to_the_editor() {
-        let shared = Shared::new();
+        let shared = Shared::new(None);
         let names = shared.presets.lock().unwrap().names();
         assert!(names.len() >= 8, "expected a factory bank");
         assert_eq!(names[0], "INIT PATCH");
