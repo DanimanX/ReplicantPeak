@@ -471,6 +471,23 @@ fn header(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, rect: R
     let _ = state;
 }
 
+fn import_syx_from_path(host: &mut dyn PanelHost, state: &mut PanelState, path: &std::path::Path) {
+    match std::fs::read(path) {
+        Ok(bytes) => match host.import_syx(&bytes) {
+            Ok(name) => {
+                state.preset_msg = Some(format!("IMPORTED {name}").to_uppercase());
+                state.import_syx_open = false;
+            }
+            Err(err) => {
+                state.preset_msg = Some(format!("ERR: {err}").to_uppercase());
+            }
+        },
+        Err(e) => {
+            state.preset_msg = Some(format!("FILE ERR: {e}").to_uppercase());
+        }
+    }
+}
+
 /// The preset browser, drawn inside the display: previous/next, slot number and
 /// a store button. Hidden behind a single row so it never fights the readout.
 fn preset_bar(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, inner: Rect) {
@@ -500,8 +517,19 @@ fn preset_bar(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, inn
     let enabled = count > 0 && host.is_live();
     let prev_clicked = widgets::neon_button(ui, prev, "<", CYAN, false).clicked();
     let next_clicked = widgets::neon_button(ui, next, ">", CYAN, false).clicked();
-    let import_clicked =
-        widgets::neon_button(ui, import_btn, "IMPORT .SYX", CYAN, state.import_syx_open).clicked();
+    let import_busy = state.syx_picker_slot.is_some();
+    let import_clicked = widgets::neon_button(
+        ui,
+        import_btn,
+        if import_busy {
+            "PICKING..."
+        } else {
+            "IMPORT .SYX"
+        },
+        CYAN,
+        import_busy || state.import_syx_open,
+    )
+    .clicked();
     let store_clicked = widgets::neon_button(ui, store, "STORE", AMBER, false).clicked();
 
     if prev_clicked && enabled {
@@ -514,10 +542,41 @@ fn preset_bar(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, inn
         host.select_preset(target);
         state.preset_msg = None;
     }
-    if import_clicked {
-        state.import_syx_open = !state.import_syx_open;
-        if state.syx_path_input.is_empty() {
-            state.syx_path_input = "PeakDist03/TnTDistCareFULL.syx".to_string();
+    if import_clicked && !import_busy {
+        #[cfg(target_os = "macos")]
+        {
+            if let Some(path) = rfd::FileDialog::new()
+                .set_title("Import Novation Peak .syx Preset or Bank")
+                .add_filter("Novation Peak SysEx (.syx)", &["syx", "SYX"])
+                .pick_file()
+            {
+                import_syx_from_path(host, state, &path);
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let slot = std::sync::Arc::new(std::sync::Mutex::new(None));
+            state.syx_picker_slot = Some(std::sync::Arc::clone(&slot));
+            std::thread::spawn(move || {
+                let picked = rfd::FileDialog::new()
+                    .set_title("Import Novation Peak .syx Preset or Bank")
+                    .add_filter("Novation Peak SysEx (.syx)", &["syx", "SYX"])
+                    .pick_file();
+                if let Ok(mut guard) = slot.lock() {
+                    *guard = Some(picked);
+                }
+            });
+        }
+    }
+    if let Some(slot) = state.syx_picker_slot.take() {
+        let result = slot.lock().ok().and_then(|mut g| g.take());
+        match result {
+            Some(Some(path)) => import_syx_from_path(host, state, &path),
+            Some(None) => {}
+            None => {
+                state.syx_picker_slot = Some(slot);
+                ui.ctx().request_repaint();
+            }
         }
     }
     if store_clicked && enabled {
@@ -525,52 +584,6 @@ fn preset_bar(ui: &mut Ui, host: &mut dyn PanelHost, state: &mut PanelState, inn
             Ok(name) => format!("STORED {name}").to_uppercase(),
             Err(error) => format!("NOT STORED: {error}").to_uppercase(),
         });
-    }
-
-    if state.import_syx_open {
-        let import_box = Rect::from_min_max(
-            pos2(inner.left(), bar.top() - 28.0),
-            pos2(inner.right(), bar.top() - 4.0),
-        );
-        ui.painter()
-            .rect_filled(import_box, egui::CornerRadius::same(2), PANEL_LO);
-        ui.painter().rect_stroke(
-            import_box,
-            egui::CornerRadius::same(2),
-            Stroke::new(1.0_f32, with_alpha(CYAN, 0.8)),
-            egui::StrokeKind::Inside,
-        );
-        let load_btn_rect = Rect::from_min_size(
-            pos2(import_box.right() - 48.0, import_box.top() + 2.0),
-            vec2(44.0, import_box.height() - 4.0),
-        );
-        let input_rect = Rect::from_min_max(
-            pos2(import_box.left() + 4.0, import_box.top() + 2.0),
-            pos2(load_btn_rect.left() - 4.0, import_box.bottom() - 2.0),
-        );
-        ui.put(
-            input_rect,
-            egui::TextEdit::singleline(&mut state.syx_path_input)
-                .font(FontId::monospace(8.5))
-                .hint_text("Path to .syx preset..."),
-        );
-        if widgets::neon_button(ui, load_btn_rect, "LOAD", CYAN, false).clicked() {
-            let path_str = state.syx_path_input.trim();
-            match std::fs::read(path_str) {
-                Ok(bytes) => match host.import_syx(&bytes) {
-                    Ok(name) => {
-                        state.preset_msg = Some(format!("IMPORTED {name}").to_uppercase());
-                        state.import_syx_open = false;
-                    }
-                    Err(err) => {
-                        state.preset_msg = Some(format!("ERR: {err}").to_uppercase());
-                    }
-                },
-                Err(e) => {
-                    state.preset_msg = Some(format!("FILE ERR: {e}").to_uppercase());
-                }
-            }
-        }
     }
 
     let counter = if count == 0 {

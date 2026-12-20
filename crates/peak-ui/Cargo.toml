@@ -10,3 +10,4 @@ repository.workspace = true
 peak-core = { workspace = true }
 egui = { workspace = true }
 serde = { workspace = true }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal"] }

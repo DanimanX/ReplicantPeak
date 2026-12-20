@@ -7,6 +7,8 @@
 use peak_core::firmware::FwKind;
 use peak_core::P;
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accent {
@@ -167,6 +169,9 @@ pub struct PanelState {
     pub preset_msg: Option<String>,
     pub import_syx_open: bool,
     pub syx_path_input: String,
+    /// Non-blocking result slot for the native OS `.syx` file dialog (Windows/Linux).
+    /// `None` inside the mutex means the dialog is still open; `Some(picked)` means it finished.
+    pub syx_picker_slot: Option<Arc<Mutex<Option<Option<PathBuf>>>>>,
     /// 0 = Filter / Mod Env 1, 1 = Mod Env 2.
     pub mod_env_tab: usize,
     pub midi_menu_open: bool,

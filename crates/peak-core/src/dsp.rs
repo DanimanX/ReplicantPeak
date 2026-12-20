@@ -1069,9 +1069,9 @@ impl Fx {
         let mut x = flush(self.rev_bw_lp);
 
         let in_gains = [0.75f32, 0.75, 0.625, 0.625];
-        for i in 0..4 {
+        for (i, &g) in in_gains.iter().enumerate() {
             let d = ((self.rev_in_ap_len[i] as f32 * scale) as usize).max(2);
-            x = self.rev_in_ap[i].allpass(x, d, in_gains[i]);
+            x = self.rev_in_ap[i].allpass(x, d, g);
         }
 
         // Slow sinusoidal modulation inside tank diffusers removes metallic ringing
@@ -1087,7 +1087,7 @@ impl Fx {
         let prev_b = self.rev_tank_out[1];
         let mut next_out = [0.0f32; 2];
 
-        for side in 0..2 {
+        for (side, out) in next_out.iter_mut().enumerate() {
             let cross = if side == 0 { prev_b } else { prev_a };
             let lfo = if side == 0 { lfo_a } else { lfo_b };
             let mut s = x + decay * cross;
@@ -1114,7 +1114,7 @@ impl Fx {
             // Tank delay 2
             self.rev_tank_d2[side].push(s);
             let d2_len = ((self.rev_tank_d2_len[side] as f32 * scale) as usize).max(4);
-            next_out[side] = self.rev_tank_d2[side].tap(d2_len);
+            *out = self.rev_tank_d2[side].tap(d2_len);
         }
         self.rev_tank_out = next_out;
 
